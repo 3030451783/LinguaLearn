@@ -1,0 +1,594 @@
+{% extends "base.html" %}
+{% block title %}写作训练{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">✍️ 写作训练</h2>
+    <p class="text-white/80 mt-2">范文模板 · 主题练习 · 智能评分</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- 写作工具 -->
+    <div class="space-y-6">
+        <!-- 题目选择 -->
+        <div class="card p-6">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-lg font-bold text-gray-800">📝 写作题目</h3>
+                <span class="text-xs text-gray-400" id="topicCount"></span>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 mb-3" id="topicFilters"></div>
+
+            <div class="space-y-3 max-h-[520px] overflow-y-auto pr-1" id="topicList">
+                <p class="text-sm text-gray-400 text-center py-6">加载中...</p>
+            </div>
+        </div>
+        
+        <!-- 高分表达 -->
+        <div class="card p-6">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">💎 高分表达</h3>
+            {% if language == 'ja' %}
+            <div class="space-y-2 text-sm">
+                <div class="bg-green-50 rounded p-2">
+                    <span class="text-green-700 font-semibold">引入:</span>
+                    <p class="text-gray-600 mt-1">最近、～が注目されています。</p>
+                    <p class="text-gray-600">私は～について考えてみたいと思います。</p>
+                </div>
+                <div class="bg-blue-50 rounded p-2">
+                    <span class="text-blue-700 font-semibold">举例:</span>
+                    <p class="text-gray-600 mt-1">例えば、～という例があります。</p>
+                    <p class="text-gray-600">実際に、～という経験をしました。</p>
+                </div>
+                <div class="bg-purple-50 rounded p-2">
+                    <span class="text-purple-700 font-semibold">转折:</span>
+                    <p class="text-gray-600 mt-1">しかし、一方で～という問題もあります。</p>
+                    <p class="text-gray-600">たしかに～ですが、～とは限りません。</p>
+                </div>
+                <div class="bg-orange-50 rounded p-2">
+                    <span class="text-orange-700 font-semibold">总结:</span>
+                    <p class="text-gray-600 mt-1">以上のように、～と思います。</p>
+                    <p class="text-gray-600">これからも～していきたいです。</p>
+                </div>
+            </div>
+            {% else %}
+            <div class="space-y-2 text-sm">
+                <div class="bg-green-50 rounded p-2">
+                    <span class="text-green-700 font-semibold">引入观点:</span>
+                    <p class="text-gray-600 mt-1">It is widely acknowledged that...</p>
+                    <p class="text-gray-600">There is a growing awareness that...</p>
+                </div>
+                <div class="bg-blue-50 rounded p-2">
+                    <span class="text-blue-700 font-semibold">举例:</span>
+                    <p class="text-gray-600 mt-1">A case in point is that...</p>
+                    <p class="text-gray-600">For instance, it has been reported that...</p>
+                </div>
+                <div class="bg-purple-50 rounded p-2">
+                    <span class="text-purple-700 font-semibold">转折:</span>
+                    <p class="text-gray-600 mt-1">Nevertheless, it is undeniable that...</p>
+                    <p class="text-gray-600">On the flip side, however...</p>
+                </div>
+                <div class="bg-orange-50 rounded p-2">
+                    <span class="text-orange-700 font-semibold">总结:</span>
+                    <p class="text-gray-600 mt-1">To summarize, taking all factors into consideration...</p>
+                    <p class="text-gray-600">In light of the above discussion, it is imperative that...</p>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- 写作区 -->
+    <div class="card p-6 lg:col-span-2">
+        <div id="writingPlaceholder" class="text-center py-16 text-gray-400">
+            <div class="text-6xl mb-4">✍️</div>
+            <p class="text-lg">从左侧选择一个写作题目开始练习</p>
+            <p class="text-sm mt-2">支持字数统计、模板参考、智能评分</p>
+        </div>
+        
+        <div id="writingArea" class="hidden">
+            <div class="flex items-center justify-between mb-4 pb-4 border-b">
+                <h3 id="topicTitle" class="text-xl font-bold text-gray-800"></h3>
+                <div class="flex gap-2">
+                    <span id="wordCount" class="badge bg-gray-200 text-gray-700">0 {{ '字' if language == 'ja' else '词' }}</span>
+                    <button onclick="aiReview()" class="btn-secondary text-sm" id="aiBtn">🤖 AI 精批</button>
+                    <button onclick="checkWriting()" class="btn-primary text-sm">✅ 评分</button>
+                </div>
+            </div>
+            
+            <!-- 题目要求 -->
+            <div id="topicContent" class="bg-yellow-50 rounded-lg p-4 mb-4 text-sm text-gray-700"></div>
+            
+            <!-- 范文模板 -->
+            <details class="mb-4">
+                <summary class="cursor-pointer text-indigo-600 font-semibold">📋 查看范文模板</summary>
+                <div id="sampleEssay" class="mt-3 bg-gray-50 rounded-lg p-4 text-sm leading-relaxed whitespace-pre-line"></div>
+            </details>
+            
+            <!-- 写作输入 -->
+            <textarea id="writingInput" 
+                      class="w-full border-2 border-dashed border-gray-300 rounded-lg p-4 min-h-[300px] focus:border-indigo-500 focus:outline-none transition"
+                      placeholder="在这里开始你的写作..."></textarea>
+            
+            <!-- 字数/时间 -->
+            <div class="flex justify-between mt-3 text-sm text-gray-500">
+                <span>📊 目标字数: <span id="targetWords">150</span>{{ '字' if language == 'ja' else '词' }}</span>
+                <span>⏱️ 建议用时: <span id="targetTime">30</span>分钟</span>
+            </div>
+            
+            <!-- 评分结果 -->
+            <div id="scoreResult" class="hidden mt-6 p-6 rounded-lg"></div>
+        </div>
+    </div>
+</div>
+
+<!-- 历史记录 -->
+<div class="card p-6 mt-6">
+    <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-gray-800">📚 写作历史</h3>
+        <button onclick="loadWritingHistory()" class="text-xs text-indigo-600 underline">刷新</button>
+    </div>
+    <div id="writingHistory" class="space-y-2">
+        <p class="text-sm text-gray-400 text-center py-4">加载中...</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const IS_JA = {{ 'true' if language == 'ja' else 'false' }};
+const UNIT = IS_JA ? '字' : '词';
+
+function countUnits(text) {
+    const t = (text || '').trim();
+    if (!t) return 0;
+    if (IS_JA) return t.replace(/[\s、。，．！？!?「」『』（）()・…~～]/g, '').length;
+    return t.split(/\s+/).filter(Boolean).length;
+}
+
+let topics = [];
+let activeTopicCat = '全部';
+
+function loadTopics() {
+    fetch('/api/writing/topics')
+        .then(r => r.json())
+        .then(d => {
+            topics = d.items || [];
+            document.getElementById('topicCount').textContent = `${topics.length} 个题目`;
+            renderTopicFilters();
+            renderTopicList();
+        })
+        .catch(() => {
+            document.getElementById('topicList').innerHTML =
+                '<p class="text-sm text-red-400 text-center py-6">题目加载失败</p>';
+        });
+}
+
+function renderTopicFilters() {
+    const cats = ['全部', ...Array.from(new Set(topics.map(t => t.category).filter(Boolean)))];
+    document.getElementById('topicFilters').innerHTML = cats.map(c => {
+        const on = c === activeTopicCat;
+        return `<button onclick="filterTopics('${c}')"
+                    class="px-2.5 py-1 rounded-full text-xs border transition
+                           ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:border-indigo-300'}">
+                    ${c}
+                </button>`;
+    }).join('');
+}
+
+function filterTopics(cat) {
+    activeTopicCat = cat;
+    renderTopicFilters();
+    renderTopicList();
+}
+
+function renderTopicList() {
+    const list = activeTopicCat === '全部'
+        ? topics
+        : topics.filter(t => t.category === activeTopicCat);
+    const box = document.getElementById('topicList');
+    if (!list.length) {
+        box.innerHTML = '<p class="text-sm text-gray-400 text-center py-6">暂无该分类题目</p>';
+        return;
+    }
+    box.innerHTML = list.map(t => `
+        <div class="border rounded-lg p-3 hover:bg-indigo-50 cursor-pointer transition"
+             onclick="selectTopicById('${t.id}')">
+            <div class="flex items-start justify-between gap-2">
+                <p class="font-medium text-gray-800 text-sm leading-snug">${t.title}</p>
+                <span class="badge bg-gray-100 text-gray-600 flex-shrink-0">${t.level || ''}</span>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">${t.category || ''} · ${t.target_words}${UNIT} · ${t.target_time}分钟</p>
+        </div>`).join('');
+}
+
+function selectTopicById(id) {
+    const idx = topics.findIndex(t => t.id === id);
+    if (idx >= 0) selectTopic(idx);
+}
+
+function selectTopic(idx) {
+    const topic = topics[idx];
+    
+    document.getElementById('writingPlaceholder').classList.add('hidden');
+    document.getElementById('writingArea').classList.remove('hidden');
+    
+    document.getElementById('topicTitle').textContent = topic.title;
+    document.getElementById('topicContent').textContent = topic.content;
+    document.getElementById('sampleEssay').textContent = topic.sample;
+    document.getElementById('targetWords').textContent = topic.targetWords;
+    document.getElementById('targetTime').textContent = topic.targetTime;
+    
+    const input = document.getElementById('writingInput');
+    input.value = '';
+    input.focus();
+    
+    // 字数统计
+    input.oninput = function() {
+        document.getElementById('wordCount').textContent = countUnits(this.value) + ' ' + UNIT;
+    };
+}
+
+function aiReview() {
+    const content = document.getElementById('writingInput').value.trim();
+    if (!content) {
+        alert('请先写一些内容');
+        return;
+    }
+
+    const resultDiv = document.getElementById('scoreResult');
+    resultDiv.classList.remove('hidden');
+    resultDiv.className = 'mt-6 p-6 rounded-lg bg-gray-50';
+    resultDiv.innerHTML = `
+        <div class="text-center py-8">
+            <div class="text-4xl mb-3 animate-pulse">🤖</div>
+            <p class="text-gray-600 font-medium">AI 正在批改你的作文...</p>
+            <p class="text-xs text-gray-400 mt-2">通常需要 5-20 秒</p>
+        </div>`;
+
+    const btn = document.getElementById('aiBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ 批改中';
+
+    fetch('/api/writing/ai_review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            topic: document.getElementById('topicTitle').textContent,
+            text: content
+        })
+    })
+    .then(r => r.json())
+    .then(d => {
+        btn.disabled = false;
+        btn.textContent = '🤖 AI 精批';
+
+        if (!d.success) {
+            resultDiv.className = 'mt-6 p-4 rounded-lg bg-yellow-50 border border-yellow-200';
+            resultDiv.innerHTML = `<p class="text-sm text-yellow-800">⚠️ ${d.error || 'AI 批改不可用'}</p>
+                <p class="text-xs text-yellow-700 mt-2">正在切换到本地语法引擎评分...</p>`;
+            setTimeout(() => checkWriting(), 900);
+            return;
+        }
+        renderAIReview(d.review);
+    })
+    .catch(err => {
+        btn.disabled = false;
+        btn.textContent = '🤖 AI 精批';
+        resultDiv.className = 'mt-6 p-4 rounded-lg bg-red-50 border border-red-200';
+        resultDiv.innerHTML = `<p class="text-sm text-red-700">❌ 请求失败：${err}</p>`;
+    });
+}
+
+function renderAIReview(r) {
+    const s = r.scores;
+    const resultDiv = document.getElementById('scoreResult');
+    resultDiv.className = 'mt-6 p-6 rounded-lg bg-white border border-indigo-200';
+
+    const bar = (label, val) => `
+        <div class="flex items-center gap-3">
+            <span class="text-xs text-gray-500 w-14">${label}</span>
+            <div class="flex-1 bg-gray-200 rounded-full h-2">
+                <div class="bg-indigo-500 h-2 rounded-full" style="width:${val / 25 * 100}%"></div>
+            </div>
+            <span class="text-xs font-bold text-gray-700 w-10 text-right">${val}/25</span>
+        </div>`;
+
+    resultDiv.innerHTML = `
+        <div class="flex items-center justify-between mb-5">
+            <div>
+                <h4 class="text-xl font-bold text-gray-800">🤖 AI 精批报告</h4>
+                <p class="text-xs text-gray-500 mt-1">模型：${r.model || 'AI'} · 百分制 ${s.total}</p>
+            </div>
+            <div class="text-right">
+                <p class="text-4xl font-bold ${s.total >= 80 ? 'text-green-600' : s.total >= 60 ? 'text-yellow-600' : 'text-red-600'}">${s.total}</p>
+                <p class="text-xs text-gray-500">{{ exam_info.name }} 综合分 ${s.total}/100</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5">
+            ${bar('内容', s.content)}${bar('结构', s.structure)}
+            ${bar('语言', s.language)}${bar('词汇', s.vocabulary)}
+        </div>
+
+        ${(r.strengths && r.strengths.length) ? `
+        <div class="mb-4">
+            <p class="font-semibold text-sm text-green-700 mb-2">✅ 亮点</p>
+            <ul class="space-y-1">${r.strengths.map(x => `<li class="text-sm text-gray-700">· ${x}</li>`).join('')}</ul>
+        </div>` : ''}
+
+        ${(r.issues && r.issues.length) ? `
+        <div class="mb-4">
+            <p class="font-semibold text-sm text-red-700 mb-2">🔧 需要修改（${r.issues.length} 处）</p>
+            <div class="space-y-2">
+                ${r.issues.map(it => `
+                    <div class="bg-red-50 rounded-lg p-3">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-xs bg-red-200 text-red-800 px-2 py-0.5 rounded">${it.type || '问题'}</span>
+                        </div>
+                        <p class="text-sm text-gray-700"><span class="line-through text-red-600">${it.original || ''}</span>
+                            ${it.suggestion ? ` → <span class="text-green-700 font-medium">${it.suggestion}</span>` : ''}</p>
+                        ${it.explanation ? `<p class="text-xs text-gray-500 mt-1">${it.explanation}</p>` : ''}
+                    </div>`).join('')}
+            </div>
+        </div>` : ''}
+
+        ${(r.upgraded_sentences && r.upgraded_sentences.length) ? `
+        <div class="mb-4">
+            <p class="font-semibold text-sm text-indigo-700 mb-2">⬆️ 升级表达</p>
+            <div class="space-y-2">
+                ${r.upgraded_sentences.map(u => `
+                    <div class="bg-indigo-50 rounded-lg p-3 text-sm">
+                        <p class="text-gray-500 line-through">${u.original}</p>
+                        <p class="text-indigo-800 font-medium mt-1">${u.better}</p>
+                    </div>`).join('')}
+            </div>
+        </div>` : ''}
+
+        ${r.summary ? `
+        <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <p class="text-xs font-semibold text-yellow-800 mb-1">💡 总评与建议</p>
+            <p class="text-sm text-gray-700">${r.summary}</p>
+        </div>` : ''}
+
+        <div class="flex gap-2 mt-5">
+            <button onclick="checkWriting()" class="btn-secondary text-sm">📐 查看语法检测</button>
+            <button onclick="loadWritingHistory()" class="btn-secondary text-sm">📚 刷新历史</button>
+        </div>
+    `;
+    loadWritingHistory();
+}
+
+function checkWriting() {
+    const content = document.getElementById('writingInput').value.trim();
+    if (!content) {
+        alert('请先写一些内容');
+        return;
+    }
+
+    const resultDiv = document.getElementById('scoreResult');
+    resultDiv.classList.remove('hidden');
+    resultDiv.className = 'mt-6 p-6 rounded-lg bg-gray-50';
+    resultDiv.innerHTML = `<p class="text-center text-gray-500 py-6">🔍 正在分析语法与内容...</p>`;
+
+    const words = countUnits(content);
+
+    // 调用后端语法检测
+    fetch('/api/writing/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: content })
+    })
+    .then(r => r.json())
+    .then(grammar => renderResult(content, words, grammar))
+    .catch(() => renderResult(content, words, null));
+}
+
+function renderResult(content, words, grammar) {
+    if (IS_JA) {
+        renderResultJa(content, words, grammar);
+        return;
+    }
+
+    // 内容评分（字数 + 高级词汇 + 连接词）
+    let score = 60;
+    const feedback = [];
+
+    if (words >= 150) { score += 15; feedback.push('✅ 字数达标'); }
+    else { feedback.push(`⚠️ 字数不足（当前${words}词，建议150+）`); }
+    if (words >= 200) { score += 5; feedback.push('✨ 篇幅充足'); }
+
+    const advancedWords = ['significant', 'consequently', 'nevertheless', 'furthermore',
+                           'additionally', 'notwithstanding', 'fundamental', 'crucial',
+                           'conducive', 'detrimental', 'phenomenon', 'inevitable'];
+    const found = advancedWords.filter(w => content.toLowerCase().includes(w));
+    if (found.length > 0) {
+        score += Math.min(found.length * 3, 15);
+        feedback.push(`💎 使用了高级词汇: ${found.slice(0, 3).join(', ')}`);
+    } else {
+        feedback.push('💡 尝试使用更多高级词汇提升表达');
+    }
+
+    const connectives = ['however', 'therefore', 'moreover', 'in addition',
+                         'on the other hand', 'consequently', 'as a result',
+                         'for example', 'for instance'];
+    const foundC = connectives.filter(c => content.toLowerCase().includes(c));
+    if (foundC.length >= 3) { score += 10; feedback.push('✅ 逻辑连接丰富'); }
+    else { feedback.push('💡 增加逻辑连接词使文章更连贯'); }
+
+    const sentences = content.split(/[.!?]+/).filter(s => s.trim());
+    if (sentences.length >= 5) { score += 5; feedback.push('✅ 段落结构完整'); }
+
+    score = Math.min(Math.max(score, 30), 100);
+
+    // 合并语法分：内容 60% + 语法 40%
+    const grammarScore = grammar ? grammar.score : 100;
+    const finalScore = Math.round(score * 0.6 + grammarScore * 0.4);
+
+    const resultDiv = document.getElementById('scoreResult');
+    resultDiv.className = 'mt-6 p-6 rounded-lg ' +
+        (finalScore >= 80 ? 'bg-green-50 border border-green-200' :
+         finalScore >= 60 ? 'bg-yellow-50 border border-yellow-200' :
+         'bg-red-50 border border-red-200');
+
+    // 语法问题列表
+    let issueHtml = '';
+    if (grammar) {
+        const s = grammar.summary;
+        issueHtml = `
+            <div class="mt-6 pt-6 border-t border-gray-200">
+                <div class="flex items-center justify-between mb-3">
+                    <h5 class="font-bold text-gray-800">🔎 语法检测</h5>
+                    <div class="flex gap-2 text-xs">
+                        ${s.high ? `<span class="bg-red-100 text-red-700 px-2 py-1 rounded">严重 ${s.high}</span>` : ''}
+                        ${s.medium ? `<span class="bg-yellow-100 text-yellow-700 px-2 py-1 rounded">中等 ${s.medium}</span>` : ''}
+                        ${s.low ? `<span class="bg-gray-100 text-gray-600 px-2 py-1 rounded">轻微 ${s.low}</span>` : ''}
+                        <span class="bg-indigo-100 text-indigo-700 px-2 py-1 rounded">语法分 ${grammar.score}</span>
+                    </div>
+                </div>
+                <div class="text-xs text-gray-500 mb-3">
+                    ${grammar.word_count} 词 · ${grammar.sentence_count} 句 · 平均句长 ${grammar.avg_sentence_length} 词
+                </div>`;
+
+        if (grammar.issues.length === 0) {
+            issueHtml += `<div class="bg-green-100 text-green-800 rounded-lg p-4 text-sm">
+                🎉 未检测到明显语法错误，表达很规范！
+            </div>`;
+        } else {
+            issueHtml += `<div class="space-y-2 max-h-80 overflow-y-auto">` +
+                grammar.issues.map(it => {
+                    const color = it.severity === 'high' ? 'red' :
+                                  it.severity === 'medium' ? 'yellow' : 'gray';
+                    return `<div class="bg-${color}-50 border border-${color}-200 rounded-lg p-3">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-xs font-bold bg-${color}-200 text-${color}-800 px-2 py-0.5 rounded">${it.type}</span>
+                        </div>
+                        <p class="text-sm text-gray-700">${it.message}</p>
+                        ${it.suggestion ? `<p class="text-xs text-gray-500 mt-1">💡 ${it.suggestion}</p>` : ''}
+                    </div>`;
+                }).join('') + `</div>`;
+        }
+        issueHtml += `</div>`;
+    }
+
+    resultDiv.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+            <h4 class="text-xl font-bold text-gray-800">📊 写作评分</h4>
+            <div class="text-right">
+                <p class="text-4xl font-bold ${finalScore >= 80 ? 'text-green-600' : finalScore >= 60 ? 'text-yellow-600' : 'text-red-600'}">${finalScore}</p>
+                <p class="text-xs text-gray-500">内容 ${score} · 语法 ${grammarScore}</p>
+                <p class="text-xs text-gray-500">{{ exam_info.name }} 综合分 ${finalScore}/100</p>
+            </div>
+        </div>
+        <div class="space-y-2">
+            ${feedback.map(f => `<p class="text-sm text-gray-700">${f}</p>`).join('')}
+        </div>
+        ${issueHtml}
+        <p class="text-xs text-gray-500 mt-4">💡 提示：语法检测基于规则引擎，建议结合范文对照学习</p>
+    `;
+
+    // 保存到数据库
+    fetch('/api/writing/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            topic: document.getElementById('topicTitle').textContent,
+            content: content,
+            word_count: words,
+            score: finalScore,
+            feedback: feedback.join(' | '),
+            minutes: 25
+        })
+    }).then(() => loadWritingHistory());
+}
+
+// 日语写作评分：字数 + 接续词 + 句子数 + 后端语法提示
+function renderResultJa(content, words, grammar) {
+    let score = 60;
+    const feedback = [];
+    const target = parseInt(document.getElementById('targetWords').textContent) || 200;
+
+    if (words >= target) { score += 15; feedback.push('✅ 字数达标'); }
+    else { feedback.push(`⚠️ 字数不足（当前 ${words} 字，建议 ${target}+）`); }
+    if (words >= target * 1.3) { score += 5; feedback.push('✨ 篇幅充足'); }
+
+    const connectives = ['しかし', 'また', 'だから', 'それから', 'たとえば', '例えば',
+                         '一方', '以上', 'つまり', 'そこで', 'そして'];
+    const foundC = connectives.filter(c => content.includes(c));
+    if (foundC.length >= 3) { score += 10; feedback.push('✅ 接续词使用丰富'); }
+    else { feedback.push('💡 多用「しかし」「また」「だから」等接续词，让文章更连贯'); }
+
+    const sentences = content.split(/[。！？!?]/).filter(s => s.trim());
+    if (sentences.length >= 5) { score += 5; feedback.push('✅ 句子结构完整'); }
+    else { feedback.push('💡 尝试把内容分成更多完整的句子'); }
+
+    score = Math.min(Math.max(score, 30), 100);
+    const grammarScore = grammar ? grammar.score : 85;
+    const finalScore = Math.round(score * 0.7 + grammarScore * 0.3);
+
+    const resultDiv = document.getElementById('scoreResult');
+    resultDiv.className = 'mt-6 p-6 rounded-lg ' +
+        (finalScore >= 80 ? 'bg-green-50 border border-green-200' :
+         finalScore >= 60 ? 'bg-yellow-50 border border-yellow-200' :
+         'bg-red-50 border border-red-200');
+
+    resultDiv.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+            <h4 class="text-xl font-bold text-gray-800">📊 写作评分</h4>
+            <div class="text-right">
+                <p class="text-4xl font-bold ${finalScore >= 80 ? 'text-green-600' : finalScore >= 60 ? 'text-yellow-600' : 'text-red-600'}">${finalScore}</p>
+                <p class="text-xs text-gray-500">内容 ${score} · 表达 ${grammarScore}</p>
+                <p class="text-xs text-gray-500">{{ exam_info.name }} 综合分 ${finalScore}/100</p>
+            </div>
+        </div>
+        <div class="space-y-2">
+            ${feedback.map(f => `<p class="text-sm text-gray-700">${f}</p>`).join('')}
+        </div>
+        <p class="text-xs text-gray-500 mt-4">💡 日语句法请结合范文对照学习，或点击「AI 精批」获得更详细建议</p>
+    `;
+
+    fetch('/api/writing/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            topic: document.getElementById('topicTitle').textContent,
+            content: content,
+            word_count: words,
+            score: finalScore,
+            feedback: feedback.join(' | '),
+            minutes: 25
+        })
+    }).then(() => loadWritingHistory());
+}
+
+function loadWritingHistory() {
+    fetch('/api/writing/history')
+        .then(r => r.json())
+        .then(d => {
+            const box = document.getElementById('writingHistory');
+            if (!d.items || !d.items.length) {
+                box.innerHTML = `<p class="text-sm text-gray-400 text-center py-4">还没有写作记录，写一篇试试吧</p>`;
+                return;
+            }
+            box.innerHTML = d.items.map(w => `
+                <div class="border rounded-lg p-4">
+                    <div class="flex items-center justify-between">
+                        <p class="font-medium text-gray-800 text-sm">${w.topic || '未命名'}</p>
+                        <span class="badge ${w.score >= 80 ? 'bg-green-100 text-green-700' : w.score >= 60 ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'}">${w.score} 分</span>
+                    </div>
+                    <div class="flex gap-4 text-xs text-gray-500 mt-2">
+                        <span>${w.word_count} 词</span>
+                        <span>${w.date || ''}</span>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2 line-clamp-2">${(w.content || '').substring(0, 120)}...</p>
+                </div>
+            `).join('');
+        })
+        .catch(() => {});
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadTopics();
+    loadWritingHistory();
+});
+</script>
+{% endblock %}

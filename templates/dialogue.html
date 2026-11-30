@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}场景对话{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">💬 场景对话</h2>
+    <p class="text-white/80 mt-2">AI 扮演真实角色，多轮对话并逐句纠错，错误自动进入复习卡</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <!-- 场景列表 -->
+    <div class="space-y-3">
+        <div class="card p-5">
+            <h3 class="font-bold text-gray-800 mb-3">🎭 选择场景</h3>
+            <div class="space-y-2">
+                {% for s in scenarios %}
+                <button class="scenario-btn w-full text-left border-2 border-gray-200 rounded-lg p-3 hover:border-indigo-300 hover:bg-indigo-50 transition"
+                        data-key="{{ s.key }}" onclick="startSession('{{ s.key }}')">
+                    <p class="font-semibold text-gray-800">{{ s.emoji }} {{ s.title }}</p>
+                    <p class="text-xs text-gray-500 mt-1">{{ s.desc }}</p>
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card p-5 text-xs text-gray-500 leading-relaxed">
+            <p class="font-semibold text-gray-700 mb-1">💡 使用提示</p>
+            <p>用完整句子回答，AI 会像真人一样继续对话，并指出最值得纠正的一处错误。</p>
+            <p class="mt-2">纠错会自动生成复习卡，次日出现在「错题本」的错误复盘中。</p>
+        </div>
+    </div>
+
+    <!-- 对话区 -->
+    <div class="card p-6 lg:col-span-3 flex flex-col min-h-[600px]">
+        <div class="flex items-center justify-between pb-3 border-b flex-wrap gap-2">
+            <div>
+                <h3 id="dialogueTitle" class="text-lg font-bold text-gray-800">选择一个场景开始</h3>
+                <p id="dialogueMeta" class="text-xs text-gray-500 mt-1">AI 会扮演角色，并纠正你的表达</p>
+            </div>
+            <button onclick="restartSession()" id="restartBtn" class="btn-secondary text-xs hidden">🔄 重启场景</button>
+        </div>
+
+        <div id="dialogueMessages" class="flex-1 overflow-y-auto py-4 space-y-3 max-h-[420px]">
+            <div class="text-center text-gray-400 text-sm py-16">👈 从左侧选择一个场景</div>
+        </div>
+
+        <div id="correctionBox" class="hidden mb-3"></div>
+
+        <div class="border-t pt-3">
+            <div class="flex gap-2">
+                <input id="dialogueInput" type="text"
+                       class="flex-1 border-2 border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
+                       placeholder="输入你的回答，按 Enter 发送…"
+                       onkeydown="if(event.key==='Enter')sendMessage()" disabled>
+                <button onclick="sendMessage()" id="sendBtn" class="btn-primary text-sm" disabled>发送</button>
+            </div>
+            <div class="flex items-center justify-between mt-2">
+                <span id="dialogueStatus" class="text-xs text-gray-500"></span>
+                <a href="{{ url_for('speaking') }}" class="text-xs text-indigo-600 hover:underline">需要发音评分？去口语训练 →</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let sessionId = null;
+let currentScenario = null;
+let busy = false;
+
+function resetChatView() {
+    sessionId = null;
+    document.getElementById('dialogueMessages').innerHTML =
+        '<div class="text-center text-gray-400 text-sm py-16">👈 从左侧选择一个场景</div>';
+    document.getElementById('dialogueInput').disabled = true;
+    document.getElementById('sendBtn').disabled = true;
+    document.getElementById('restartBtn').classList.add('hidden');
+    document.getElementById('correctionBox').classList.add('hidden');
+    document.getElementById('dialogueTitle').textContent = '选择一个场景开始';
+    document.getElementById('dialogueMeta').textContent = 'AI 会扮演角色，并纠正你的表达';
+    document.getElementById('dialogueStatus').textContent = '';
+}
+
+function appendBubble(role, text) {
+    const box = document.getElementById('dialogueMessages');
+    const placeholder = box.querySelector('.text-center');
+    if (placeholder) box.innerHTML = '';
+
+    const mine = role === 'user';
+    const wrap = document.createElement('div');
+    wrap.className = mine ? 'flex justify-end' : 'flex justify-start';
+
+    const bubble = document.createElement('div');
+    bubble.className = mine
+        ? 'max-w-[80%] bg-indigo-600 text-white rounded-2xl rounded-br-sm px-4 py-2 text-sm whitespace-pre-wrap'
+        : 'max-w-[80%] bg-gray-100 text-gray-800 rounded-2xl rounded-bl-sm px-4 py-2 text-sm whitespace-pre-wrap';
+    bubble.textContent = text;
+
+    if (!mine) {
+        const btn = document.createElement('button');
+        btn.className = 'block text-[11px] mt-1 text-indigo-500 underline';
+        btn.textContent = '🔊 朗读';
+        btn.onclick = () => speak(text);
+        bubble.appendChild(btn);
+    }
+
+    wrap.appendChild(bubble);
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+}
+
+function startSession(key) {
+    if (busy) return;
+    busy = true;
+    currentScenario = key;
+    document.querySelectorAll('.scenario-btn').forEach(el => {
+        const on = el.dataset.key === key;
+        el.className = 'scenario-btn w-full text-left border-2 rounded-lg p-3 transition ' +
+            (on ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 hover:border-indigo-300 hover:bg-indigo-50');
+    });
+
+    const box = document.getElementById('dialogueMessages');
+    box.innerHTML = '<div class="text-center text-gray-400 text-sm py-16">正在准备场景…</div>';
+    document.getElementById('correctionBox').classList.add('hidden');
+    document.getElementById('dialogueStatus').textContent = '';
+    document.getElementById('restartBtn').classList.add('hidden');
+
+    fetch('/api/dialogue/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scenario: key })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '无法开始对话');
+            const s = d.session || {};
+            sessionId = s.id;
+            document.getElementById('dialogueTitle').textContent =
+                (s.emoji || '🎭') + ' ' + (s.scenario_title || '场景对话');
+            document.getElementById('dialogueMeta').textContent =
+                (s.level || '') + ' · 角色扮演中，AI 会纠正你的表达';
+
+            box.innerHTML = '';
+            (s.messages || []).forEach(m => appendBubble(m.role, m.content));
+
+            document.getElementById('dialogueInput').disabled = false;
+            document.getElementById('sendBtn').disabled = false;
+            document.getElementById('restartBtn').classList.remove('hidden');
+            document.getElementById('dialogueInput').focus();
+            document.getElementById('dialogueStatus').textContent = '提示：尽量用完整句子回答。';
+        })
+        .catch(e => {
+            box.innerHTML = `<div class="text-center text-red-400 text-sm py-16">${escapeAIHtml(e.message)}</div>`;
+        })
+        .finally(() => { busy = false; });
+}
+
+function restartSession() {
+    if (currentScenario) startSession(currentScenario);
+}
+
+function renderCorrection(correction) {
+    const box = document.getElementById('correctionBox');
+    if (!correction) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">
+            <p><span class="line-through text-red-400">${escapeAIHtml(correction.original)}</span>
+                <span class="mx-1 text-gray-400">→</span>
+                <span class="text-green-600 font-medium">${escapeAIHtml(correction.corrected)}</span></p>
+            <p class="text-xs text-gray-500 mt-1">${escapeAIHtml(correction.type || '表达')}：${escapeAIHtml(correction.explanation || '')}</p>
+        </div>`;
+}
+
+function sendMessage() {
+    if (!sessionId || busy) return;
+    const input = document.getElementById('dialogueInput');
+    const text = input.value.trim();
+    if (!text) return;
+
+    busy = true;
+    input.value = '';
+    appendBubble('user', text);
+    document.getElementById('correctionBox').classList.add('hidden');
+    document.getElementById('dialogueStatus').textContent = 'AI 正在回复…';
+
+    fetch('/api/dialogue/reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, message: text })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '回复失败');
+            appendBubble('assistant', d.reply);
+            renderCorrection(d.correction);
+            document.getElementById('dialogueStatus').textContent = d.correction
+                ? (d.saved ? '已记录错误，并生成了一张复习卡。' : '已记录错误。')
+                : '没有发现明显错误，继续保持！';
+        })
+        .catch(e => {
+            document.getElementById('dialogueStatus').textContent = '⚠️ ' + e.message;
+        })
+        .finally(() => {
+            busy = false;
+            input.focus();
+        });
+}
+</script>
+{% endblock %}

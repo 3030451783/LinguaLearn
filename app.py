@@ -1,0 +1,699 @@
+# -*- coding: utf-8 -*-
+"""LinguaLearn 多语言学习系统（英语 / 日语）- 主应用"""
+import os
+import sys
+import json
+import gzip
+import logging
+import shutil
+import threading
+import traceback
+from logging.handlers import RotatingFileHandler
+from datetime import datetime, timedelta
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from flask import (
+    Flask, render_template, request, jsonify, redirect, url_for, session,
+    send_from_directory, got_request_exception,
+)
+from config import (
+    DB_PATH, SECRET_KEY, EXAM_LEVELS,
+    RESOURCE_DIR, STORAGE_DIR, LOG_DIR, BACKUP_DIR, EXPORT_DIR, DATA_HOME,
+    APP_NAME, APP_NAME_CN, APP_VERSION, LANGUAGES,
+    LEGACY_DB_FILENAME,
+)
+from models.database import (
+    init_db, get_setting, set_setting,
+    get_today_review_words, get_due_review_words_for_quota, get_new_words,
+    get_today_progress,
+    get_word_stats, get_study_history, get_streak,
+    get_fsrs_stats, get_review_card_stats, get_review_forecast,
+    get_next_due_review,
+    get_leech_words, get_mastered_words,
+    get_wrong_questions, get_wrong_question_stats,
+    get_speaking_stats,
+    get_listening_stats,
+    get_reading_stats,
+    get_language, get_current_level,
+)
+from routes import register_blueprints
+from routes.common import daily_plan, runtime_logger
+
+app = Flask(
+    __name__,
+    template_folder=os.path.join(RESOURCE_DIR, "templates"),
+    static_folder=os.path.join(RESOURCE_DIR, "static"),
+)
+app.secret_key = SECRET_KEY
+
+# 注册 /api/ 接口蓝图（URL 与拆分前保持一致）
+register_blueprints(app)
+
+
+@app.after_request
+def _optimize_response(resp):
+    """静态资源缓存头 + 文本响应 gzip 压缩"""
+    path = request.path
+    if path.startswith("/static/vendor/"):
+        resp.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+    elif path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "public, max-age=86400"
+    elif path.startswith("/api/"):
+        resp.headers.setdefault("Cache-Control", "no-store")
+    else:
+        resp.headers["Cache-Control"] = "no-cache"
+
+    if (
+        resp.status_code == 200
+        and not resp.direct_passthrough
+        and "Content-Encoding" not in resp.headers
+        and "gzip" in request.headers.get("Accept-Encoding", "")
+        and resp.mimetype in (
+            "text/html", "text/css", "text/javascript",
+            "application/javascript", "application/json", "image/svg+xml",
+        )
+    ):
+        data = resp.get_data()
+        if len(data) > 1024:
+            compressed = gzip.compress(data, 6)
+            if len(compressed) < len(data):
+                resp.set_data(compressed)
+                resp.headers["Content-Encoding"] = "gzip"
+                resp.headers["Content-Length"] = str(len(compressed))
+    resp.headers.setdefault("Vary", "Accept-Encoding")
+    return resp
+
+
+def _setup_runtime_dirs():
+    """创建运行数据目录并配置日志"""
+    for d in (STORAGE_DIR, LOG_DIR, BACKUP_DIR, EXPORT_DIR):
+        os.makedirs(d, exist_ok=True)
+
+    handler = RotatingFileHandler(
+        os.path.join(LOG_DIR, "app.log"),
+        maxBytes=2 * 1024 * 1024, backupCount=5, encoding="utf-8"
+    )
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"
+    ))
+    handler.setLevel(logging.INFO)
+
+    logger = logging.getLogger("lingualearn")
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        logger.addHandler(handler)
+    app.logger.handlers = [handler]
+    app.logger.setLevel(logging.INFO)
+    return logger
+
+
+_setup_runtime_dirs()
+
+
+def _append_crash_log(exc_type, exc_value, exc_tb):
+    """把未捕获异常写入 storage/logs/crash.log"""
+    try:
+        with open(os.path.join(LOG_DIR, "crash.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n==== {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ====\n")
+            traceback.print_exception(exc_type, exc_value, exc_tb, file=f)
+    except Exception:
+        pass
+
+
+def _setup_crash_log():
+    """主线程 / 子线程 / Flask 请求异常统一落盘"""
+    sys.excepthook = _append_crash_log
+
+    def _thread_hook(args):
+        _append_crash_log(args.exc_type, args.exc_value, args.exc_traceback)
+    threading.excepthook = _thread_hook
+
+    def _request_hook(sender, exception, **extra):
+        _append_crash_log(type(exception), exception, exception.__traceback__)
+    got_request_exception.connect(_request_hook, app)
+
+
+_setup_crash_log()
+
+
+def _migrate_legacy_db():
+    """旧版数据库（english_learner.db）迁移为 lingualearn.db"""
+    if os.path.exists(DB_PATH):
+        return
+    candidates = [
+        os.path.join(STORAGE_DIR, LEGACY_DB_FILENAME),
+        os.path.join(DATA_HOME, LEGACY_DB_FILENAME),
+    ]
+    for legacy in candidates:
+        if not os.path.exists(legacy):
+            continue
+        try:
+            shutil.move(legacy, DB_PATH)
+            for suffix in ("-wal", "-shm"):
+                if os.path.exists(legacy + suffix):
+                    shutil.move(legacy + suffix, DB_PATH + suffix)
+            runtime_logger.info("数据库已迁移: %s -> %s", legacy, DB_PATH)
+            return
+        except Exception as e:
+            runtime_logger.error("数据库迁移失败: %s", e)
+
+
+_migrate_legacy_db()
+
+
+def _auto_snapshot():
+    """启动时自动快照：每天最多一次，保留最近 10 份"""
+    try:
+        today = datetime.now().strftime("%Y%m%d")
+        target = os.path.join(BACKUP_DIR, f"auto-{today}.json")
+        if os.path.exists(target):
+            return
+        from models.database import get_db
+
+        tables = ["user_words", "study_logs", "settings", "listening_records",
+                  "writing_records", "reading_records", "speaking_records",
+                  "speaking_errors", "wrong_questions", "review_cards",
+                  "ai_content", "review_logs", "dialogue_sessions"]
+        data = {}
+        with get_db() as conn:
+            for t in tables:
+                rows = conn.execute(f"SELECT * FROM {t}").fetchall()
+                data[t] = [dict(r) for r in rows]
+
+        payload = {
+            "app": "lingualearn", "version": 3, "schema_version": 9, "auto": True,
+            "exported_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "data": data,
+        }
+        with open(target, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+
+        # 只保留最近 10 份自动快照
+        autos = sorted(
+            [x for x in os.listdir(BACKUP_DIR) if x.startswith("auto-") and x.endswith(".json")]
+        )
+        for old in autos[:-10]:
+            os.remove(os.path.join(BACKUP_DIR, old))
+        runtime_logger.info("自动快照已创建: %s", target)
+    except Exception as e:
+        runtime_logger.warning("自动快照失败: %s", e)
+
+
+@app.context_processor
+def inject_common_data():
+    """向所有模板注入公共数据"""
+    language = get_language()
+    lang_info = LANGUAGES[language]
+    exam_level = get_current_level(language)
+    language_levels = {
+        k: EXAM_LEVELS[k] for k in lang_info["levels"] if k in EXAM_LEVELS
+    }
+    stats = get_word_stats()
+    streak = get_streak()
+    return {
+        "app_name": APP_NAME,
+        "app_name_cn": APP_NAME_CN,
+        "app_version": APP_VERSION,
+        "language": language,
+        "lang_info": lang_info,
+        "lang_code": lang_info["code"],
+        "all_languages": LANGUAGES,
+        "exam_level": exam_level,
+        "exam_info": EXAM_LEVELS.get(exam_level, {}),
+        "stats": stats,
+        "streak": streak,
+        "all_exam_levels": language_levels,
+        "onboarding_done": get_setting("onboarding_done", "0") == "1",
+        "exam_levels_by_language": {
+            code: {k: EXAM_LEVELS[k] for k in info["levels"] if k in EXAM_LEVELS}
+            for code, info in LANGUAGES.items()
+        },
+        "get_setting": get_setting,
+    }
+
+
+# ==================== 页面路由 ====================
+
+def _build_smart_plan(progress, fsrs_stats, card_stats, daily_new, daily_review):
+    """规则驱动的今日任务顺序：错误复盘 → 到期复习 → 新词 → 拓展练习"""
+    plan = []
+
+    if card_stats["due"] > 0:
+        plan.append({
+            "icon": "🔁",
+            "title": f"错误复盘 {card_stats['due']} 张",
+            "url": url_for("review"),
+        })
+
+    review_left = max(0, min(fsrs_stats["due"], daily_review) - progress["review"])
+    if review_left > 0:
+        plan.append({
+            "icon": "🔄",
+            "title": f"复习到期词 {review_left} 个",
+            "url": url_for("vocabulary", mode="review", start=1),
+        })
+
+    # 到期复习压力大时，自动减半新词量
+    new_target = daily_new
+    if fsrs_stats["due"] > daily_review:
+        new_target = max(5, daily_new // 2)
+    new_left = max(0, new_target - progress["new"])
+    if new_left > 0:
+        plan.append({
+            "icon": "📚",
+            "title": f"学习新词 {new_left} 个",
+            "url": url_for("vocabulary", mode="new", start=1),
+        })
+
+    # 阅读 / 听力隔天交替，作为选做拓展
+    if datetime.now().weekday() % 2 == 0:
+        title, target = "拓展阅读 15 分钟", "reading"
+    else:
+        title, target = "拓展听力 15 分钟", "listening"
+    plan.append({
+        "icon": "✨",
+        "title": title,
+        "url": url_for(target),
+        "optional": True,
+    })
+    return plan
+
+
+@app.route("/")
+def dashboard():
+    """仪表盘首页"""
+    history = get_study_history(30)
+    # 给前端图表用的数据
+    chart_data = []
+    date_set = set()
+    for h in history:
+        date_set.add(h["date"])
+    # 补齐日期
+    today = datetime.now()
+    for i in range(29, -1, -1):
+        d = (today - timedelta(days=i)).strftime("%Y-%m-%d")
+        found = next((h for h in history if h["date"] == d), None)
+        chart_data.append({
+            "date": d[5:],  # 显示 MM-DD
+            "minutes": found["study_minutes"] if found else 0,
+            "words": (found["new_words"] or 0) + (found["review_words"] or 0) if found else 0,
+        })
+    
+    # 今日待复习数量
+    stats = get_word_stats()
+    review_count = stats["due_today"]
+    new_count, daily_review = daily_plan()
+    progress = get_today_progress()
+    error_review_stats = get_review_card_stats()
+    fsrs_stats = get_fsrs_stats()
+    smart_plan = _build_smart_plan(
+        progress, fsrs_stats, error_review_stats, new_count, daily_review
+    )
+
+    return render_template(
+        "dashboard.html",
+        chart_data=json.dumps(chart_data),
+        review_count=review_count,
+        new_count=new_count,
+        wq_stats=get_wrong_question_stats(),
+        error_review_stats=error_review_stats,
+        fsrs_stats=fsrs_stats,
+        smart_plan=smart_plan,
+        forecast=get_review_forecast(7),
+        speaking_stats=get_speaking_stats(),
+        listening_stats=get_listening_stats(),
+        reading_stats=get_reading_stats(),
+    )
+
+
+@app.route("/vocabulary")
+def vocabulary():
+    """背单词页面：先展示今日计划，开始后进入卡片学习"""
+    mode = request.args.get("mode", "new")  # review / new
+    if mode not in ("review", "new"):
+        mode = "new"
+
+    daily_new, daily_review = daily_plan()
+    started = request.args.get("start") == "1"
+    progress = get_today_progress()
+
+    # 今日计划页
+    if not started:
+        return render_template(
+            "vocabulary.html",
+            setup=True, mode=mode, words=[], no_more=False,
+            daily_new=daily_new, daily_review=daily_review,
+            today_progress=progress,
+        )
+
+    # 扣除今天已经学过的数量，只补足剩余目标
+    quota_reached = False
+    if mode == "new":
+        remaining = max(0, daily_new - progress["new"])
+        words = get_new_words(remaining) if remaining else []
+    else:
+        remaining = max(0, daily_review - progress["review"])
+        words = get_due_review_words_for_quota(remaining)
+        # 队列为空但仍有到期词，说明今天还没复习过的新到期词被额度挡住了；
+        # 已复习过的学习步复现会被上面的函数放行，不会误报。
+        quota_reached = not words and bool(get_today_review_words(1))
+
+    if not words:
+        if mode == "review":
+            if quota_reached:
+                message = "已达到每日复习上限，仍有到期单词。可在计划页提高复习上限。"
+            else:
+                message = "当前没有到期的复习词，学习步内的词到点后会自动出现。"
+        else:
+            message = "🎉 今天的新词已经学完了！"
+        return render_template(
+            "vocabulary.html",
+            setup=False, words=[], mode=mode, no_more=True,
+            daily_new=daily_new, daily_review=daily_review,
+            today_progress=get_today_progress(),
+            next_due=get_next_due_review(),
+            message=message,
+        )
+
+    return render_template(
+        "vocabulary.html",
+        setup=False, words=words, mode=mode, no_more=False,
+        daily_new=daily_new, daily_review=daily_review,
+        today_progress=get_today_progress(),
+    )
+
+
+@app.route("/listening")
+def listening():
+    """听力练习页面"""
+    return render_template("listening.html")
+
+
+@app.route("/reading")
+def reading():
+    """阅读理解页面"""
+    return render_template("reading.html")
+
+
+@app.route("/writing")
+def writing():
+    """写作训练页面"""
+    return render_template("writing.html")
+
+
+@app.route("/speaking")
+def speaking():
+    """口语训练页面"""
+    return render_template("speaking.html")
+
+
+@app.route("/leeches")
+def leeches():
+    """顽固词专项页面"""
+    mastered_q = request.args.get("mastered_q", "").strip()
+    try:
+        mastered_limit = int(request.args.get("mastered_limit", 30))
+    except (TypeError, ValueError):
+        mastered_limit = 30
+    mastered_limit = max(10, min(200, mastered_limit))
+
+    items = get_mastered_words(
+        limit=mastered_limit + 1,
+        query=mastered_q or None,
+    )
+    return render_template(
+        "leeches.html",
+        leeches=get_leech_words(limit=50),
+        mastered_words=items[:mastered_limit],
+        mastered_q=mastered_q,
+        mastered_limit=mastered_limit,
+        mastered_has_more=len(items) > mastered_limit,
+    )
+
+
+@app.route("/dialogue")
+def dialogue():
+    """场景化口语对话页面"""
+    from services.ai_dialogue import scenario_options
+    return render_template(
+        "dialogue.html",
+        scenarios=scenario_options(get_language()),
+    )
+
+
+@app.route("/review")
+def review():
+    """错题本页面"""
+    return render_template(
+        "review.html",
+        wrong_list=get_wrong_questions(0),
+        mastered_list=get_wrong_questions(1, 100),
+        wq_stats=get_wrong_question_stats(),
+    )
+
+
+@app.route("/dictionary")
+def dictionary():
+    """词典工具页面"""
+    return render_template("dictionary.html")
+
+
+@app.route("/report")
+def report():
+    """学习周报页面"""
+    from services.report import get_weekly_report
+    return render_template("report.html", report=get_weekly_report(7))
+
+
+# ==================== PWA ====================
+
+@app.route("/manifest.json")
+def pwa_manifest():
+    return send_from_directory(os.path.join(RESOURCE_DIR, "static"), "manifest.json",
+                               mimetype="application/manifest+json")
+
+
+@app.route("/sw.js")
+def pwa_service_worker():
+    """Service Worker 必须从根路径提供，才能控制整个站点作用域"""
+    resp = send_from_directory(os.path.join(RESOURCE_DIR, "static"), "sw.js",
+                               mimetype="application/javascript")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+@app.route("/offline")
+def offline():
+    return render_template("offline.html")
+
+
+@app.route("/health")
+def health():
+    """健康检查：数据库延迟、词库规模、音频文件数"""
+    import time
+    from models.database import get_db
+
+    t0 = time.time()
+    try:
+        with get_db() as conn:
+            words = conn.execute("SELECT COUNT(*) c FROM words").fetchone()["c"]
+            learned = conn.execute("SELECT COUNT(*) c FROM user_words").fetchone()["c"]
+        latency = round((time.time() - t0) * 1000, 1)
+        status = "ok"
+    except Exception as e:
+        words = learned = 0
+        latency = -1
+        status = f"db_error: {e}"
+
+    audio_dir = os.path.join(app.root_path, "static", "audio")
+    audio_files = 0
+    audio_bytes = 0
+    if os.path.isdir(audio_dir):
+        for root, _, files in os.walk(audio_dir):
+            for f in files:
+                if f.endswith(".mp3"):
+                    audio_files += 1
+                    audio_bytes += os.path.getsize(os.path.join(root, f))
+
+    return jsonify({
+        "status": status,
+        "db_latency_ms": latency,
+        "words": words,
+        "learned_words": learned,
+        "audio_files": audio_files,
+        "audio_mb": round(audio_bytes / 1024 / 1024, 1),
+        "language": get_language(),
+        "exam_level": get_current_level(),
+        "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    })
+
+
+@app.route("/api/report/weekly")
+def api_report_weekly():
+    from services.report import get_weekly_report
+    days = int(request.args.get("days", 7))
+    return jsonify(get_weekly_report(days))
+
+
+
+@app.route("/exam")
+def exam():
+    """模拟考试页面"""
+    return render_template("exam.html")
+
+
+@app.route("/settings", methods=["GET", "POST"])
+def settings():
+    """设置页面"""
+    if request.method == "POST":
+        language = request.form.get("language") or get_language()
+        if language in LANGUAGES:
+            set_setting("language", language)
+
+        exam_level = request.form.get("exam_level") or get_current_level(language)
+        if exam_level in LANGUAGES[language]["levels"]:
+            set_setting(f"exam_level_{language}", exam_level)
+
+        daily_new = request.form.get("daily_new", "30")
+        daily_review = request.form.get("daily_review", "50")
+
+        set_setting("daily_new", daily_new)
+        set_setting("daily_review", daily_review)
+
+        return redirect(url_for("settings", saved=1))
+    
+    saved = request.args.get("saved")
+    from models.database import get_db
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT exam_level, COUNT(*) c FROM words GROUP BY exam_level"
+        ).fetchall()
+        word_bank_counts = {r["exam_level"]: r["c"] for r in rows}
+
+    return render_template("settings.html", saved=saved,
+                           word_bank_counts=word_bank_counts,
+                           ja_voice=get_setting("tts_voice_ja", "roxy"))
+
+
+@app.route("/onboarding", methods=["GET", "POST"])
+def onboarding():
+    """新手引导：语言 / 考试级别 / 每日目标 + 环境自检"""
+    if request.method == "POST":
+        if request.form.get("skip") != "1":
+            language = request.form.get("language") or get_language()
+            if language in LANGUAGES:
+                set_setting("language", language)
+
+            level = request.form.get("exam_level")
+            if level in LANGUAGES[language]["levels"]:
+                set_setting(f"exam_level_{language}", level)
+
+            for key, low, high, default in (
+                ("daily_new", 5, 200, 30),
+                ("daily_review", 10, 500, 50),
+            ):
+                try:
+                    value = int(request.form.get(key, default))
+                except (TypeError, ValueError):
+                    value = default
+                set_setting(key, max(low, min(high, value)))
+
+        set_setting("onboarding_done", "1")
+        return redirect(url_for("dashboard"))
+
+    return render_template(
+        "onboarding.html",
+        done=get_setting("onboarding_done", "0") == "1",
+    )
+
+
+# ==================== 启动 ====================
+
+def _instance_running(port):
+    """检测本机是否已有 LinguaLearn 实例在运行"""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return data.get("status") == "ok" and "words" in data
+    except Exception:
+        return False
+
+
+def main():
+    if os.name == "nt":
+        # 控制台使用 UTF-8，避免中文日志乱码
+        os.system("chcp 65001 >nul")
+        # Python 的 stdout 编码在启动时已确定，需显式切换，避免中文/emoji 打印失败
+        for stream in (sys.stdout, sys.stderr):
+            if stream is not None and hasattr(stream, "reconfigure"):
+                try:
+                    stream.reconfigure(encoding="utf-8", errors="replace")
+                except Exception:
+                    pass
+
+    port = int(os.environ.get("PORT", 5000))
+
+    # 单实例：已在运行则只打开浏览器，避免端口冲突后闪退
+    if _instance_running(port):
+        if not (os.environ.get("LINGUALEARN_NO_BROWSER") == "1"
+                or os.environ.get("ENGLISH_STUDY_NO_BROWSER") == "1"):
+            import webbrowser
+            webbrowser.open(f"http://127.0.0.1:{port}")
+        print(f"{APP_NAME} 已在运行: http://127.0.0.1:{port}")
+        return
+
+    init_db()
+    _auto_snapshot()
+
+    # 本地 AI（Ollama / 洛琪希语音）默认按需启动，空闲自动释放
+    from services import ai_runtime
+    import atexit
+    if ai_runtime.warm_on_start():
+        ai_runtime.warm_all()
+    ai_runtime.start_idle_monitor()
+    atexit.register(ai_runtime.shutdown)
+
+    # 如果没有词库，提示初始化
+    from models.database import get_db
+    with get_db() as conn:
+        count = conn.execute("SELECT COUNT(*) as cnt FROM words").fetchone()["cnt"]
+
+    if count == 0:
+        print("[!] 词库为空，正在初始化...")
+        try:
+            # 优先导入完整词表（CET / IELTS / TOEFL / GRE / JLPT）
+            from data.import_wordlists import run as import_wordlists
+            import_wordlists()
+        except Exception as e:
+            runtime_logger.error("完整词库导入失败，回退内置词库: %s", e)
+            try:
+                from init_wordbank import init_word_bank
+                init_word_bank()
+            except Exception as e2:
+                runtime_logger.error("词库初始化失败: %s", e2)
+
+    runtime_logger.info("服务启动 port=%s data_home=%s", port, DATA_HOME)
+
+    print(f"\n{'='*50}")
+    print(f"  {APP_NAME_CN} {APP_NAME} 已启动")
+    print(f"  访问地址: http://127.0.0.1:{port}")
+    print(f"  数据目录: {STORAGE_DIR}")
+    print(f"  日志目录: {LOG_DIR}")
+    print(f"{'='*50}\n")
+
+    if getattr(sys, "frozen", False) and not (
+        os.environ.get("LINGUALEARN_NO_BROWSER") == "1"
+        or os.environ.get("ENGLISH_STUDY_NO_BROWSER") == "1"
+    ):
+        import threading
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+
+    app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False)
+
+
+if __name__ == "__main__":
+    main()

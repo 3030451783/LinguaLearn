@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+{% block title %}学习周报{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">📈 学习周报</h2>
+    <p class="text-white/80 mt-2">{{ report.range }} · 共 {{ report.days }} 天</p>
+</div>
+
+<!-- 核心指标 -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="stat-card">
+        <p class="text-xs text-gray-500">累计学习时长</p>
+        <p class="text-3xl font-bold text-indigo-600 mt-1">{{ report.summary.total_minutes }}<span class="text-sm text-gray-400 ml-1">分钟</span></p>
+        <p class="text-xs text-gray-400 mt-1">日均 {{ report.summary.avg_minutes }} 分钟</p>
+    </div>
+    <div class="stat-card">
+        <p class="text-xs text-gray-500">学习单词量</p>
+        <p class="text-3xl font-bold text-green-600 mt-1">{{ report.summary.total_words }}<span class="text-sm text-gray-400 ml-1">词</span></p>
+        <p class="text-xs text-gray-400 mt-1">新学 + 复习</p>
+    </div>
+    <div class="stat-card">
+        <p class="text-xs text-gray-500">有效学习天数</p>
+        <p class="text-3xl font-bold text-orange-500 mt-1">{{ report.summary.active_days }}<span class="text-sm text-gray-400 ml-1">天</span></p>
+        <p class="text-xs text-gray-400 mt-1">连续 {{ report.summary.streak }} 天</p>
+    </div>
+    <div class="stat-card">
+        <p class="text-xs text-gray-500">本周评级</p>
+        <p class="text-3xl font-bold text-purple-600 mt-1">{{ report.summary.level }}</p>
+        <p class="text-xs text-gray-400 mt-1">基于活跃度与均衡性</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <!-- 每日学习曲线 -->
+    <div class="card p-6 lg:col-span-2">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">📊 每日学习曲线</h3>
+        <canvas id="dailyChart" height="110"></canvas>
+    </div>
+
+    <!-- 能力雷达 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">🎯 五项能力</h3>
+        <canvas id="skillRadar" height="220"></canvas>
+    </div>
+</div>
+
+<!-- 模块明细 -->
+<div class="card p-6 mb-6">
+    <h3 class="text-lg font-bold text-gray-800 mb-4">📋 各模块明细</h3>
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="bg-indigo-50 rounded-lg p-4 text-center">
+            <p class="text-2xl mb-1">📚</p>
+            <p class="text-lg font-bold text-indigo-700">{{ report.modules.vocabulary.mastered }}</p>
+            <p class="text-xs text-gray-500">已掌握单词</p>
+            <p class="text-xs text-gray-400 mt-1">词库 {{ report.modules.vocabulary.bank }}</p>
+        </div>
+        <div class="bg-green-50 rounded-lg p-4 text-center">
+            <p class="text-2xl mb-1">🗣️</p>
+            <p class="text-lg font-bold text-green-700">{{ report.modules.speaking.avg }}</p>
+            <p class="text-xs text-gray-500">口语均分</p>
+            <p class="text-xs text-gray-400 mt-1">{{ report.modules.speaking.count }} 次 · 最高 {{ report.modules.speaking.best }}</p>
+        </div>
+        <div class="bg-orange-50 rounded-lg p-4 text-center">
+            <p class="text-2xl mb-1">🎧</p>
+            <p class="text-lg font-bold text-orange-700">{{ report.modules.listening.avg }}</p>
+            <p class="text-xs text-gray-500">听力均分</p>
+            <p class="text-xs text-gray-400 mt-1">{{ report.modules.listening.count }} 次练习</p>
+        </div>
+        <div class="bg-blue-50 rounded-lg p-4 text-center">
+            <p class="text-2xl mb-1">📖</p>
+            <p class="text-lg font-bold text-blue-700">{{ report.modules.reading.accuracy }}%</p>
+            <p class="text-xs text-gray-500">阅读正确率</p>
+            <p class="text-xs text-gray-400 mt-1">{{ report.modules.reading.count }} 篇 · {{ report.modules.reading.speed }} 词/分</p>
+        </div>
+        <div class="bg-purple-50 rounded-lg p-4 text-center">
+            <p class="text-2xl mb-1">✍️</p>
+            <p class="text-lg font-bold text-purple-700">{{ report.modules.writing.avg }}</p>
+            <p class="text-xs text-gray-500">写作均分</p>
+            <p class="text-xs text-gray-400 mt-1">{{ report.modules.writing.count }} 篇</p>
+        </div>
+        <div class="bg-red-50 rounded-lg p-4 text-center">
+            <p class="text-2xl mb-1">📕</p>
+            <p class="text-lg font-bold text-red-700">{{ report.modules.wrong.new }}</p>
+            <p class="text-xs text-gray-500">本周新增错题</p>
+            <p class="text-xs text-gray-400 mt-1">已掌握 {{ report.modules.wrong.mastered }}</p>
+        </div>
+    </div>
+</div>
+
+<!-- 口语高频错误 -->
+<div class="card p-6 mb-6">
+    <h3 class="text-lg font-bold text-gray-800 mb-4">🗣️ 口语高频错误</h3>
+    {% if report.speaking_errors %}
+    <div class="space-y-2">
+        {% for e in report.speaking_errors %}
+        <div class="flex items-start gap-3 bg-gray-50 rounded-lg p-3">
+            <span class="text-xs px-2 py-0.5 rounded bg-red-50 text-red-500 flex-shrink-0">{{ e.type or '错误' }}</span>
+            <div class="flex-1 text-sm">
+                <p><span class="line-through text-red-400">{{ e.original }}</span>
+                    <span class="mx-1 text-gray-400">→</span>
+                    <span class="text-green-600 font-medium">{{ e.corrected }}</span></p>
+                {% if e.explanation %}
+                <p class="text-xs text-gray-500 mt-1">{{ e.explanation }}</p>
+                {% endif %}
+            </div>
+            <span class="text-xs text-gray-400 flex-shrink-0">×{{ e.count }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-400">暂无口语错误记录，完成一次 AI 口语对话后会自动沉淀。</p>
+    {% endif %}
+</div>
+
+<!-- 真实记忆保持率 -->
+<div class="card p-6 mb-6">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+        <h3 class="text-lg font-bold text-gray-800">🧠 真实记忆保持率</h3>
+        <a href="{{ url_for('leeches') }}" class="btn-secondary text-xs">🧱 去攻顽固词</a>
+    </div>
+    <p class="text-xs text-gray-500 mb-4">按复习间隔统计近 30 天的 FSRS 复习表现，检验排期是否适合你（不含 10 分钟学习步和试卷作答）</p>
+    <div id="retentionBody" class="text-sm text-gray-400">加载中…</div>
+</div>
+
+<!-- AI 学习教练 -->
+<div class="card p-6 mb-6">
+    <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-gray-800">🧭 AI 学习教练</h3>
+        <button onclick="loadCoach(true)" id="coachRefreshBtn" class="btn-secondary text-xs">重新分析</button>
+    </div>
+    <div id="coachBody" class="mt-4 text-sm text-gray-500">正在分析本周数据…</div>
+</div>
+
+<!-- 智能建议 -->
+<div class="card p-6">
+    <h3 class="text-lg font-bold text-gray-800 mb-4">💡 本周学习建议</h3>
+    <div class="space-y-3">
+        {% for s in report.suggestions %}
+        <div class="flex items-start gap-3 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg p-4">
+            <span class="text-lg">👉</span>
+            <p class="text-sm text-gray-700 leading-relaxed">{{ s }}</p>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="flex gap-3 mt-6">
+        <a href="{{ url_for('vocabulary') }}" class="btn-primary text-sm">📚 去背单词</a>
+        <a href="{{ url_for('speaking') }}" class="btn-secondary text-sm">🗣️ 练口语</a>
+        <a href="{{ url_for('review') }}" class="btn-secondary text-sm">📕 攻错题</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const daily = {{ report.daily|tojson }};
+const skills = {{ report.skills|tojson }};
+
+async function loadCoach(refresh) {
+    const box = document.getElementById('coachBody');
+    const btn = document.getElementById('coachRefreshBtn');
+    if (!box) return;
+    if (btn) btn.disabled = true;
+    box.innerHTML = '<p class="text-gray-400">AI 正在分析本周数据，首次约需 10-30 秒…</p>';
+
+    try {
+        const resp = await fetch('/api/report/ai_coach' + (refresh ? '?refresh=1' : ''));
+        const d = await resp.json();
+        if (!d.success) {
+            box.innerHTML = `<p class="text-gray-400">${escapeAIHtml(d.error || 'AI 暂不可用')}</p>`;
+            return;
+        }
+        const rep = d.report || {};
+        const insights = (rep.insights || []).map(x =>
+            `<li class="flex items-start gap-2"><span class="text-indigo-400">•</span><span>${escapeAIHtml(x)}</span></li>`).join('');
+        const next = (rep.next_week || []).map(x =>
+            `<li class="flex items-start gap-2"><span class="text-emerald-500">✓</span><span>${escapeAIHtml(x)}</span></li>`).join('');
+
+        box.innerHTML = `
+            <p class="font-semibold text-gray-800 mb-3">${escapeAIHtml(rep.headline || '本周复盘')}</p>
+            ${insights ? `<p class="text-xs text-gray-400 mb-1">本周观察</p><ul class="space-y-1 mb-3">${insights}</ul>` : ''}
+            ${next ? `<p class="text-xs text-gray-400 mb-1">下周行动</p><ul class="space-y-1 mb-3">${next}</ul>` : ''}
+            ${rep.daily_tip ? `<div class="bg-amber-50 rounded-lg p-3 text-amber-800">💡 ${escapeAIHtml(rep.daily_tip)}</div>` : ''}
+            <p class="text-xs text-gray-400 mt-3">${d.cached ? '本周已生成，点「重新分析」可刷新' : '刚刚生成'}</p>`;
+    } catch (e) {
+        box.innerHTML = '<p class="text-red-500">连接 AI 失败，请确认本地模型已启动</p>';
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+loadCoach(false);
+
+// 真实记忆保持率
+function loadRetention() {
+    fetch('/api/review/retention?days=30')
+        .then(r => r.json())
+        .then(d => {
+            const box = document.getElementById('retentionBody');
+            if (!d.total) {
+                box.innerHTML = '<p class="text-gray-400">还没有足够的作答记录。完成几轮背单词后，这里会显示不同复习间隔下的真实保持率。</p>';
+                return;
+            }
+            const rows = (d.buckets || []).filter(b => b.count > 0).map(b => {
+                const color = b.retention >= 85 ? 'bg-green-500'
+                    : (b.retention >= 70 ? 'bg-amber-400' : 'bg-red-400');
+                return `
+                    <div class="flex items-center gap-3 mb-2">
+                        <span class="w-20 text-xs text-gray-500 flex-shrink-0">${b.label}</span>
+                        <div class="flex-1 h-3 bg-gray-100 rounded-full overflow-hidden">
+                            <div class="h-full rounded-full ${color}" style="width:${b.retention}%"></div>
+                        </div>
+                        <span class="w-28 text-xs text-gray-500 text-right">${b.retention}% · ${b.count} 次</span>
+                    </div>`;
+            }).join('');
+            const tone = d.retention >= 85 ? 'text-green-600'
+                : (d.retention >= 70 ? 'text-amber-500' : 'text-red-500');
+            box.innerHTML = `
+                <div class="flex items-baseline gap-2 mb-4">
+                    <span class="text-3xl font-bold ${tone}">${d.retention}%</span>
+                    <span class="text-xs text-gray-500">整体保持率 · ${d.total} 次作答（认识 ${d.success} / 模糊 ${d.fuzzy} / 遗忘 ${d.fail}）</span>
+                </div>
+                ${rows}
+                <div class="bg-indigo-50 rounded-lg p-3 text-xs text-indigo-800 mt-3">💡 ${escapeAIHtml(d.suggestion || '')}</div>`;
+        })
+        .catch(() => {
+            document.getElementById('retentionBody').textContent = '保持率加载失败';
+        });
+}
+loadRetention();
+
+// 每日学习曲线
+new Chart(document.getElementById('dailyChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+        labels: daily.map(d => d.date),
+        datasets: [
+            {
+                label: '学习时长（分钟）',
+                data: daily.map(d => d.minutes),
+                backgroundColor: 'rgba(102, 126, 234, 0.7)',
+                borderRadius: 6,
+                yAxisID: 'y'
+            },
+            {
+                label: '单词量',
+                data: daily.map(d => d.words),
+                type: 'line',
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                tension: 0.4,
+                fill: true,
+                yAxisID: 'y1'
+            }
+        ]
+    },
+    options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'top' } },
+        scales: {
+            y: { position: 'left', title: { display: true, text: '分钟' } },
+            y1: { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '词' } }
+        }
+    }
+});
+
+// 能力雷达
+new Chart(document.getElementById('skillRadar').getContext('2d'), {
+    type: 'radar',
+    data: {
+        labels: skills.map(s => s.name),
+        datasets: [{
+            label: '当前水平',
+            data: skills.map(s => s.score),
+            backgroundColor: 'rgba(102, 126, 234, 0.2)',
+            borderColor: '#667eea',
+            borderWidth: 2,
+            pointBackgroundColor: '#667eea'
+        }]
+    },
+    options: {
+        scales: { r: { beginAtZero: true, max: 100, ticks: { stepSize: 25 } } },
+        plugins: { legend: { display: false } }
+    }
+});
+</script>
+{% endblock %}

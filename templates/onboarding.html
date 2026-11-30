@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}新手引导{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+    <div class="mb-6">
+        <h2 class="text-3xl font-bold text-white drop-shadow-lg">🚀 {{ '重新调整学习设置' if done else '欢迎使用 LinguaLearn' }}</h2>
+        <p class="text-white/80 mt-2">{{ '修改语言、级别和每日目标，或重新检测运行环境' if done else '3 步完成初始化，系统会按你的目标安排每日任务' }}</p>
+    </div>
+
+    <div class="bg-white/95 backdrop-blur rounded-3xl shadow-xl p-7 md:p-9">
+        <!-- 步骤指示 -->
+        <div class="flex items-center gap-2 mb-7">
+            {% for n in [1, 2, 3] %}
+            <div class="flex items-center gap-2 flex-1">
+                <span data-dot="{{ n }}" class="step-dot w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold">{{ n }}</span>
+                {% if not loop.last %}<div class="h-0.5 flex-1 bg-gray-200"></div>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <form method="POST" action="{{ url_for('onboarding') }}" id="onboardForm">
+            <input type="hidden" name="language" id="fLanguage" value="{{ language }}">
+            <input type="hidden" name="exam_level" id="fLevel" value="{{ exam_level }}">
+            <input type="hidden" name="daily_new" id="fNew" value="{{ get_setting('daily_new', '30')|int }}">
+            <input type="hidden" name="daily_review" id="fReview" value="{{ get_setting('daily_review', '50')|int }}">
+
+            <!-- 第 1 步：语言 -->
+            <div data-step="1">
+                <h3 class="text-xl font-bold text-gray-900">选择学习语言</h3>
+                <p class="text-sm text-gray-500 mt-1 mb-5">不同语言的词库、练习和统计相互独立</p>
+                <div class="grid grid-cols-2 gap-3">
+                    {% for code, info in all_languages.items() %}
+                    <button type="button" data-lang="{{ code }}" onclick="pickLanguage('{{ code }}')"
+                            class="lang-option text-left rounded-2xl border-2 p-5 transition">
+                        <p class="text-lg font-bold text-gray-900">{{ info.native }}</p>
+                        <p class="text-xs text-gray-500 mt-1">{{ info.name }} · {{ info.levels|length }} 个级别</p>
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- 第 2 步：级别 -->
+            <div data-step="2" class="hidden">
+                <h3 class="text-xl font-bold text-gray-900">选择目标考试 / 级别</h3>
+                <p class="text-sm text-gray-500 mt-1 mb-5">词库和 AI 生成内容会按该级别调整难度</p>
+                <div class="space-y-2">
+                    {% for code, levels in exam_levels_by_language.items() %}
+                    {% for key, info in levels.items() %}
+                    <button type="button" data-level-lang="{{ code }}" data-level="{{ key }}"
+                            onclick="pickLevel('{{ key }}')"
+                            class="level-option hidden w-full text-left rounded-xl border-2 p-4 transition">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <span class="w-3.5 h-3.5 rounded-full" style="background: {{ info.color }}"></span>
+                                <span class="font-semibold text-gray-800">{{ info.name }}</span>
+                            </div>
+                            <span class="text-xs text-gray-500">{{ info.word_count }} 词</span>
+                        </div>
+                    </button>
+                    {% endfor %}
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- 第 3 步：每日目标 -->
+            <div data-step="3" class="hidden">
+                <h3 class="text-xl font-bold text-gray-900">设定每日目标</h3>
+                <p class="text-sm text-gray-500 mt-1 mb-5">建议从少量开始，坚持比数量更重要</p>
+
+                <p class="text-sm font-semibold text-gray-700 mb-2">每日新词</p>
+                <div class="flex flex-wrap gap-2">
+                    {% for n in [10, 20, 30, 50] %}
+                    <button type="button" data-new="{{ n }}" onclick="pickNew({{ n }})"
+                            class="new-chip px-5 py-2.5 rounded-xl border text-sm font-semibold transition">{{ n }} 词</button>
+                    {% endfor %}
+                </div>
+
+                <p class="text-sm font-semibold text-gray-700 mt-6 mb-2">每日复习上限</p>
+                <div class="flex flex-wrap gap-2">
+                    {% for n in [20, 50, 100, 200] %}
+                    <button type="button" data-review="{{ n }}" onclick="pickReview({{ n }})"
+                            class="review-chip px-5 py-2.5 rounded-xl border text-sm font-semibold transition">{{ n }} 词</button>
+                    {% endfor %}
+                </div>
+
+                <div class="mt-6 rounded-xl bg-indigo-50 p-4 text-sm text-indigo-800 leading-relaxed">
+                    复习由 FSRS 记忆模型自动安排，到期词会出现在「复习巩固」中；
+                    口语与写作错误会在次日自动生成错误复习卡。
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3 mt-8">
+                <button type="button" id="backBtn" onclick="step(-1)" class="btn-secondary hidden">上一步</button>
+                <button type="button" id="nextBtn" onclick="step(1)" class="btn-primary flex-1">下一步</button>
+                <button type="submit" id="finishBtn" class="btn-primary flex-1 hidden">完成并开始</button>
+                <button type="submit" name="skip" value="1" class="text-sm text-gray-400 hover:text-gray-600 px-2">跳过</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 环境自检 -->
+    <div class="bg-white/95 backdrop-blur rounded-3xl shadow-xl p-7 mt-6">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <h3 class="text-lg font-bold text-gray-900">🔍 环境自检</h3>
+                <p class="text-sm text-gray-500 mt-1">检测 AI 与语音是否可用；未就绪不影响背单词、听力、阅读等基础功能</p>
+            </div>
+            <button type="button" onclick="runSelfCheck()" class="btn-secondary text-sm flex-shrink-0">重新检测</button>
+        </div>
+        <div id="selfcheckBody" class="mt-4 text-sm text-gray-500">检测中...</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const LEVELS = {{ exam_levels_by_language|tojson }};
+let currentStep = 1;
+let pickedLang = document.getElementById('fLanguage').value;
+let pickedLevel = document.getElementById('fLevel').value;
+let dailyNew = Number(document.getElementById('fNew').value) || 30;
+let dailyReview = Number(document.getElementById('fReview').value) || 50;
+
+function paint() {
+    document.querySelectorAll('[data-step]').forEach(el => {
+        el.classList.toggle('hidden', Number(el.dataset.step) !== currentStep);
+    });
+    document.getElementById('backBtn').classList.toggle('hidden', currentStep === 1);
+    document.getElementById('nextBtn').classList.toggle('hidden', currentStep === 3);
+    document.getElementById('finishBtn').classList.toggle('hidden', currentStep !== 3);
+
+    document.querySelectorAll('[data-dot]').forEach(el => {
+        const on = Number(el.dataset.dot) <= currentStep;
+        el.className = 'step-dot w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ' +
+            (on ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-400');
+    });
+
+    document.querySelectorAll('.lang-option').forEach(el => {
+        const on = el.dataset.lang === pickedLang;
+        el.classList.toggle('border-gray-900', on);
+        el.classList.toggle('bg-gray-50', on);
+        el.classList.toggle('border-gray-200', !on);
+    });
+
+    document.querySelectorAll('.level-option').forEach(el => {
+        const visible = el.dataset.levelLang === pickedLang;
+        el.classList.toggle('hidden', !visible);
+        const on = visible && el.dataset.level === pickedLevel;
+        el.classList.toggle('border-gray-900', on);
+        el.classList.toggle('bg-gray-50', on);
+        el.classList.toggle('border-gray-200', !on);
+    });
+
+    document.querySelectorAll('.new-chip').forEach(el => {
+        const on = Number(el.dataset.new) === dailyNew;
+        el.className = 'new-chip px-5 py-2.5 rounded-xl border text-sm font-semibold transition ' +
+            (on ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200');
+    });
+    document.querySelectorAll('.review-chip').forEach(el => {
+        const on = Number(el.dataset.review) === dailyReview;
+        el.className = 'review-chip px-5 py-2.5 rounded-xl border text-sm font-semibold transition ' +
+            (on ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200');
+    });
+}
+
+function pickLanguage(code) {
+    pickedLang = code;
+    const levels = Object.keys(LEVELS[code] || {});
+    if (!levels.includes(pickedLevel)) pickedLevel = levels[0] || pickedLevel;
+    document.getElementById('fLanguage').value = pickedLang;
+    document.getElementById('fLevel').value = pickedLevel;
+    paint();
+}
+
+function pickLevel(level) {
+    pickedLevel = level;
+    document.getElementById('fLevel').value = pickedLevel;
+    paint();
+}
+
+function pickNew(n) {
+    dailyNew = n;
+    document.getElementById('fNew').value = n;
+    paint();
+}
+
+function pickReview(n) {
+    dailyReview = n;
+    document.getElementById('fReview').value = n;
+    paint();
+}
+
+function step(delta) {
+    currentStep = Math.max(1, Math.min(3, currentStep + delta));
+    paint();
+}
+
+// ---------- 环境自检 ----------
+function checkRow(label, ok, text, warn) {
+    const icon = ok ? '✅' : (warn ? '⚠️' : '❌');
+    const color = ok ? 'text-green-600' : (warn ? 'text-amber-600' : 'text-red-500');
+    return `<div class="flex items-start gap-3 py-2 border-b border-gray-100 last:border-0">
+        <span class="text-base">${icon}</span>
+        <div class="flex-1">
+            <p class="font-medium text-gray-800">${escapeAIHtml(label)}</p>
+            <p class="text-xs ${color} mt-0.5">${escapeAIHtml(text)}</p>
+        </div>
+    </div>`;
+}
+
+function runSelfCheck() {
+    const box = document.getElementById('selfcheckBody');
+    box.innerHTML = '<p class="text-gray-400">检测中...</p>';
+    fetch('/api/system/selfcheck')
+        .then(r => r.json())
+        .then(d => {
+            const ai = d.ai || {};
+            const tts = d.tts || {};
+            const db = d.db || {};
+
+            const aiText = ai.configured
+                ? `${ai.detail || ''}${ai.model ? ' · ' + ai.model : ''}${ai.model_ready ? '' : '（模型未在列表中找到）'}`
+                : '未配置，可在设置页接入本地 Ollama 或在线 API';
+            const rows = [
+                checkRow('词库与数据库', db.words > 0, `当前${d.language_name || ''}共 ${db.words || 0} 词 · 已学 ${db.learned || 0} 词`),
+                checkRow('AI 服务', !!(ai.online && ai.model_ready), aiText, true),
+                checkRow('语音合成', !!tts.edge, tts.edge ? 'edge-tts 可用，可离线缓存' : 'edge-tts 不可用，将回退浏览器语音', true),
+            ];
+            if (d.language === 'ja') {
+                rows.push(checkRow('洛琪希语音', !!tts.roxy,
+                    tts.roxy ? '本地 GPT-SoVITS 在线' : '未启动，会自动回退到日语神经网络语音', true));
+            }
+            box.innerHTML = rows.join('') + (ai.online && ai.model_ready ? '' :
+                '<p class="text-xs text-gray-400 mt-3">AI 功能（讲解、批改、生成材料、学习教练）需要 AI 服务；' +
+                '<a href="/settings" class="text-indigo-600 underline">前往设置</a></p>');
+        })
+        .catch(() => {
+            box.innerHTML = '<p class="text-red-500">自检失败，请稍后重试</p>';
+        });
+}
+
+paint();
+runSelfCheck();
+</script>
+{% endblock %}

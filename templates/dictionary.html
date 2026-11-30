@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}词典工具{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">🔍 词典工具</h2>
+    <p class="text-white/80 mt-2">本地词库离线查询 · {{ '日文/中文' if language == 'ja' else '英文/中文' }}双向搜索 · 一键发音</p>
+</div>
+
+<div class="card p-6 mb-6">
+    <div class="flex gap-3">
+        <input id="searchInput" type="text" placeholder="{{ lang_info.placeholder }}"
+               class="flex-1 border-2 border-gray-200 rounded-lg px-4 py-3 text-lg focus:border-indigo-500 focus:outline-none transition"
+               onkeydown="if(event.key==='Enter')doSearch()">
+        <button onclick="doSearch()" class="btn-primary px-8">搜索</button>
+    </div>
+    <div class="flex gap-2 mt-3 flex-wrap">
+        <span class="text-xs text-gray-500 self-center">快捷:</span>
+        {% if language == 'ja' %}
+        <button onclick="quickSearch('勉強')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">勉強</button>
+        <button onclick="quickSearch('旅行')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">旅行</button>
+        <button onclick="quickSearch('学习')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">学习</button>
+        <button onclick="quickSearch('重要')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">重要</button>
+        <button onclick="quickSearch('あ')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">あ 开头</button>
+        {% else %}
+        <button onclick="quickSearch('abandon')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">abandon</button>
+        <button onclick="quickSearch('significant')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">significant</button>
+        <button onclick="quickSearch('放弃')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">放弃</button>
+        <button onclick="quickSearch('重要')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">重要</button>
+        <button onclick="quickSearch('a')" class="badge bg-gray-100 text-gray-600 hover:bg-indigo-100">a 开头</button>
+        {% endif %}
+    </div>
+</div>
+
+<div id="resultInfo" class="text-white/80 text-sm mb-3 hidden"></div>
+
+<!-- 搜索结果 -->
+<div id="results" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+<!-- 空状态 -->
+<div id="emptyState" class="card p-12 text-center text-gray-400">
+    <div class="text-6xl mb-4">📖</div>
+    <p class="text-lg">输入{{ '日语单词、假名' if language == 'ja' else '单词' }}或中文开始查询</p>
+    <p class="text-sm mt-2">词库来自本地 SQLite，离线可用</p>
+</div>
+
+<!-- 详情弹窗 -->
+<div id="detailModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div class="card p-6 max-w-lg w-full">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 id="dmWord" class="text-3xl font-bold text-gray-800"></h3>
+                <p id="dmPhonetic" class="text-gray-500 mt-1"></p>
+            </div>
+            <button onclick="closeDetail()" class="text-gray-400 hover:text-gray-600 text-2xl">×</button>
+        </div>
+        <div class="flex gap-2 mb-4">
+            <button onclick="speak(document.getElementById('dmWord').textContent)" class="speak-btn">🔊</button>
+            <button onclick="slowSpeak()" class="btn-secondary text-xs">🐢 慢速</button>
+        </div>
+        <div class="space-y-3">
+            <div>
+                <p class="text-xs text-gray-500 mb-1">{{ '读音' if language == 'ja' else '词性' }}</p>
+                <p id="dmPos" class="text-gray-800"></p>
+            </div>
+            <div>
+                <p class="text-xs text-gray-500 mb-1">释义</p>
+                <p id="dmMeaning" class="text-xl font-semibold text-gray-800"></p>
+            </div>
+            <div id="dmExampleBox" class="bg-gray-50 rounded-lg p-4">
+                <p id="dmExample" class="text-gray-700 italic"></p>
+                <p id="dmExampleCn" class="text-gray-500 text-sm mt-2"></p>
+            </div>
+        </div>
+        <div class="flex gap-2 mt-6">
+            <button onclick="closeDetail()" class="btn-secondary flex-1">关闭</button>
+            <a href="/vocabulary" class="btn-primary flex-1 text-center">📚 去背单词</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const IS_JA = {{ 'true' if language == 'ja' else 'false' }};
+let currentResults = [];
+
+function quickSearch(q) {
+    document.getElementById('searchInput').value = q;
+    doSearch();
+}
+
+function doSearch() {
+    const q = document.getElementById('searchInput').value.trim();
+    if (!q) {
+        alert('请输入搜索内容');
+        return;
+    }
+
+    const results = document.getElementById('results');
+    results.innerHTML = `<div class="col-span-2 text-center py-8 text-white/70">🔍 搜索中...</div>`;
+
+    fetch(`/api/dict/search?q=${encodeURIComponent(q)}`)
+        .then(r => r.json())
+        .then(data => {
+            currentResults = data.results;
+            const empty = document.getElementById('emptyState');
+            const info = document.getElementById('resultInfo');
+
+            if (!data.results.length) {
+                results.innerHTML = '';
+                empty.classList.remove('hidden');
+                empty.innerHTML = `
+                    <div class="text-6xl mb-4">😢</div>
+                    <p class="text-lg text-gray-600">没有找到 "${q}"</p>
+                    <p class="text-sm mt-2">当前词库可能未收录，试试其他关键词</p>
+                `;
+                info.classList.add('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+            info.classList.remove('hidden');
+            info.textContent = `找到 ${data.count} 个结果`;
+
+            results.innerHTML = data.results.map((w, i) => `
+                <div class="card p-4 hover:shadow-lg transition cursor-pointer" onclick="showDetail(${i})">
+                    <div class="flex items-start justify-between">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2">
+                                <h4 class="text-xl font-bold text-gray-800">${w.word}</h4>
+                                <span class="text-xs text-gray-400">${w.phonetic || ''}</span>
+                            </div>
+                            <p class="text-sm text-gray-600 mt-1">
+                                ${w.pos ? `<span class="text-xs bg-gray-100 px-2 py-0.5 rounded mr-2">${w.pos}</span>` : ''}
+                                ${w.meaning || ''}
+                            </p>
+                        </div>
+                        <button onclick="event.stopPropagation(); speak('${w.word}')" class="speak-btn flex-shrink-0">🔊</button>
+                    </div>
+                </div>
+            `).join('');
+        })
+        .catch(err => {
+            results.innerHTML = `<div class="col-span-2 text-center py-8 text-red-200">搜索失败: ${err}</div>`;
+        });
+}
+
+function showDetail(i) {
+    const w = currentResults[i];
+    if (!w) return;
+    document.getElementById('dmWord').textContent = w.word || '';
+    document.getElementById('dmPhonetic').textContent = w.phonetic || '';
+    document.getElementById('dmPos').textContent = IS_JA ? (w.phonetic || '—') : (w.pos || '—');
+    document.getElementById('dmMeaning').textContent = w.meaning || '—';
+    document.getElementById('dmExample').textContent = w.example ? `"${w.example}"` : '暂无例句';
+    document.getElementById('dmExampleCn').textContent = w.example_cn || '';
+    document.getElementById('detailModal').classList.remove('hidden');
+    speak(w.word);
+}
+
+function closeDetail() {
+    document.getElementById('detailModal').classList.add('hidden');
+}
+
+function slowSpeak() {
+    const word = document.getElementById('dmWord').textContent;
+    if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(word);
+        u.lang = '{{ lang_code }}';
+        u.rate = 0.55;
+        window.speechSynthesis.speak(u);
+    }
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDetail();
+});
+</script>
+{% endblock %}

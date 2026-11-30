@@ -1,0 +1,45 @@
+{
+  "name": "LinguaLearn 多语言学习系统",
+  "short_name": "LinguaLearn",
+  "description": "英语（CET-6 / 雅思 / 托福 / GRE）与日语（JLPT N5-N1）学习平台：背单词、听力、阅读、写作、口语、模考",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#667eea",
+  "theme_color": "#667eea",
+  "lang": "zh-CN",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/static/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    { "name": "背单词", "short_name": "背单词", "url": "/vocabulary", "description": "开始艾宾浩斯复习" },
+    { "name": "设置语言", "short_name": "设置", "url": "/settings", "description": "切换英语 / 日语" },
+    { "name": "口语训练", "short_name": "口语", "url": "/speaking", "description": "跟读评分" },
+    { "name": "学习周报", "short_name": "周报", "url": "/report", "description": "查看本周学习情况" }
+  ]
+}

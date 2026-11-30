@@ -1,0 +1,1766 @@
+{% extends "base.html" %}
+{% block title %}口语训练{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* 麦克风按钮呼吸动画 */
+    .mic-recording {
+        animation: micPulse 1.2s ease-in-out infinite;
+        background: #ef4444 !important;
+    }
+    @keyframes micPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+        50% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+    }
+    
+    /* 波形动画 */
+    .wave-bar {
+        display: inline-block;
+        width: 4px;
+        margin: 0 2px;
+        background: linear-gradient(to top, #667eea, #764ba2);
+        border-radius: 2px;
+        animation: waveAnim 0.6s ease-in-out infinite;
+    }
+    @keyframes waveAnim {
+        0%, 100% { height: 8px; }
+        50% { height: 32px; }
+    }
+    .wave-bar:nth-child(1) { animation-delay: 0s; }
+    .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+    .wave-bar:nth-child(6) { animation-delay: 0.5s; }
+    .wave-bar:nth-child(7) { animation-delay: 0.6s; }
+    
+    /* 单词高亮 */
+    .word-item {
+        display: inline-block;
+        padding: 2px 6px;
+        margin: 2px;
+        border-radius: 4px;
+        font-size: 1.1em;
+        transition: all 0.3s;
+    }
+    .word-correct {
+        background: #d1fae5;
+        color: #065f46;
+    }
+    .word-wrong {
+        background: #fee2e2;
+        color: #991b1b;
+        text-decoration: line-through;
+    }
+    .word-missing {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px dashed #d97706;
+    }
+    
+    /* 分数圆环动画 */
+    .score-ring {
+        transition: stroke-dashoffset 1s ease-out;
+    }
+    
+    /* 等级徽章 */
+    .level-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 0.85rem;
+    }
+    .level-easy { background: #d1fae5; color: #065f46; }
+    .level-medium { background: #fef3c7; color: #92400e; }
+    .level-hard { background: #fee2e2; color: #991b1b; }
+    
+    /* 卡片悬浮 */
+    .practice-card {
+        transition: all 0.3s ease;
+    }
+    .practice-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(102, 126, 234, 0.2);
+    }
+    
+    /* 麦克风禁用状态 */
+    .mic-disabled {
+        opacity: 0.5;
+        cursor: not-allowed !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">🗣️ 口语训练</h2>
+    <p class="text-white/80 mt-2">跟读评分 · 发音对比 · 场景对话</p>
+</div>
+
+<!-- 浏览器支持检测提示 -->
+<div id="compatAlert" class="hidden card p-4 mb-4 bg-yellow-50 border border-yellow-200">
+    <div class="flex items-start gap-3">
+        <span class="text-2xl">⚠️</span>
+        <div>
+            <p class="font-semibold text-yellow-800">浏览器兼容性提示</p>
+            <p class="text-sm text-yellow-700 mt-1">
+                Web Speech Recognition 目前主要在 <strong>Google Chrome</strong> 和 <strong>Microsoft Edge</strong> 浏览器中支持良好。
+                建议使用 Chrome 或 Edge 浏览器访问本页面。
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- 麦克风权限提示 -->
+<div id="secureAlert" class="hidden card p-4 mb-4 bg-red-50 border border-red-200">
+    <div class="flex items-start gap-3">
+        <span class="text-2xl">🔒</span>
+        <div>
+            <p class="font-semibold text-red-800">安全上下文要求</p>
+            <p class="text-sm text-red-700 mt-1">
+                浏览器需要 HTTPS 或 localhost 环境才能使用麦克风。请通过 <code class="bg-red-100 px-1 rounded">http://localhost:5000</code> 访问本页面。
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <!-- 左侧：句子库选择 -->
+    <div class="space-y-4">
+        <div class="card p-5">
+            <h3 class="font-bold text-gray-800 mb-3">📋 练习模式</h3>
+            
+            <!-- 难度选择 -->
+            <div class="mb-4">
+                <p class="text-sm text-gray-600 mb-2">难度等级</p>
+                <div class="flex gap-2">
+                    <button onclick="setDifficulty('easy')" 
+                            class="diff-btn flex-1 py-2 rounded-lg text-sm font-medium level-easy border border-green-300"
+                            data-diff="easy">🌟 简单</button>
+                    <button onclick="setDifficulty('medium')" 
+                            class="diff-btn flex-1 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-600"
+                            data-diff="medium">⭐ 中等</button>
+                    <button onclick="setDifficulty('hard')" 
+                            class="diff-btn flex-1 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-600"
+                            data-diff="hard">🔥 困难</button>
+                </div>
+            </div>
+            
+            <!-- 模式选择 -->
+            <div class="space-y-2">
+                <p class="text-sm text-gray-600">练习类型</p>
+                
+                <button onclick="loadPhrases('daily')" 
+                        class="practice-card w-full text-left p-3 border rounded-lg hover:bg-indigo-50">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">💬</span>
+                        <div>
+                            <p class="font-medium">日常对话</p>
+                            <p class="text-xs text-gray-500">问候、点餐、问路</p>
+                        </div>
+                    </div>
+                </button>
+                
+                <button onclick="loadPhrases('business')" 
+                        class="practice-card w-full text-left p-3 border rounded-lg hover:bg-indigo-50">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">💼</span>
+                        <div>
+                            <p class="font-medium">{{ '商务日语' if language == 'ja' else '商务英语' }}</p>
+                            <p class="text-xs text-gray-500">面试、会议、邮件</p>
+                        </div>
+                    </div>
+                </button>
+                
+                <button onclick="loadPhrases('academic')" 
+                        class="practice-card w-full text-left p-3 border rounded-lg hover:bg-indigo-50">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">🎓</span>
+                        <div>
+                            <p class="font-medium">学术表达</p>
+                            <p class="text-xs text-gray-500">论文、演讲、讨论</p>
+                        </div>
+                    </div>
+                </button>
+                
+                <button onclick="loadPhrases('travel')" 
+                        class="practice-card w-full text-left p-3 border rounded-lg hover:bg-indigo-50">
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl">✈️</span>
+                        <div>
+                            <p class="font-medium">{{ '旅行日语' if language == 'ja' else '旅行英语' }}</p>
+                            <p class="text-xs text-gray-500">机场、酒店、购物</p>
+                        </div>
+                    </div>
+                </button>
+            </div>
+        </div>
+        
+        <!-- 历史得分 -->
+        <div class="card p-5">
+            <h3 class="font-bold text-gray-800 mb-3">📊 今日练习</h3>
+            <div class="text-center py-2">
+                <p class="text-4xl font-bold text-indigo-600" id="totalScore">0</p>
+                <p class="text-xs text-gray-500">累计得分</p>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+                <div class="bg-green-50 rounded p-2">
+                    <p class="text-lg font-bold text-green-600" id="countExcellent">0</p>
+                    <p class="text-xs text-gray-500">优秀</p>
+                </div>
+                <div class="bg-yellow-50 rounded p-2">
+                    <p class="text-lg font-bold text-yellow-600" id="countGood">0</p>
+                    <p class="text-xs text-gray-500">良好</p>
+                </div>
+                <div class="bg-red-50 rounded p-2">
+                    <p class="text-lg font-bold text-red-600" id="countTry">0</p>
+                    <p class="text-xs text-gray-500">重练</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 历史记录 -->
+        <div class="card p-5">
+            <h3 class="font-bold text-gray-800 mb-3">📈 历史表现</h3>
+            <div id="speakingHistory">
+                <p class="text-xs text-gray-400 text-center py-3">加载中...</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 右侧：跟读练习区 -->
+    <div class="lg:col-span-3 space-y-6">
+        <!-- 练习区域 -->
+        <div class="card p-6">
+            <div id="emptyState" class="text-center py-16 text-gray-400">
+                <div class="text-6xl mb-4">🗣️</div>
+                <p class="text-lg">选择左侧任一练习类型开始</p>
+                <p class="text-sm mt-2">点击麦克风按钮开始录音跟读</p>
+            </div>
+            
+            <div id="practiceArea" class="hidden">
+                <!-- 进度 -->
+                <div class="flex items-center justify-between mb-4">
+                    <span id="phraseCategory" class="badge bg-indigo-100 text-indigo-700">日常对话</span>
+                    <span class="text-sm text-gray-500">
+                        进度 <span id="phraseIdx">1</span> / <span id="phraseTotal">5</span>
+                    </span>
+                </div>
+                
+                <!-- 目标句子 -->
+                <div class="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-xl p-8 mb-6 text-center">
+                    <div class="mb-3">
+                        <span id="phraseDifficulty" class="level-badge level-easy">简单</span>
+                    </div>
+                    <p id="targetSentence" class="text-3xl font-bold text-gray-800 mb-3"></p>
+                    <p id="phraseTranslation" class="text-gray-500"></p>
+                    
+                    <!-- 播放原音 -->
+                    <button onclick="speakTarget()" class="mt-4 inline-flex items-center gap-2 btn-secondary text-sm">
+                        🔊 听原音
+                    </button>
+                </div>
+                
+                <!-- 麦克风按钮 -->
+                <div class="flex justify-center mb-2">
+                    <button id="micBtn" onclick="toggleRecording()" 
+                            class="w-24 h-24 rounded-full text-white text-3xl font-bold transition-all duration-300
+                                   bg-gradient-to-br from-indigo-500 to-purple-600 shadow-lg hover:shadow-xl
+                                   flex items-center justify-center">
+                        🎤
+                    </button>
+                </div>
+                <p id="micHint" class="text-center text-xs text-gray-400 mb-6">点击麦克风开始录音，再次点击或按“停止录音”结束</p>
+                
+                <!-- 录音状态 -->
+                <div id="recordingStatus" class="text-center hidden">
+                    <div class="flex justify-center items-end h-10 mb-2">
+                        <div class="wave-bar"></div>
+                        <div class="wave-bar"></div>
+                        <div class="wave-bar"></div>
+                        <div class="wave-bar"></div>
+                        <div class="wave-bar"></div>
+                        <div class="wave-bar"></div>
+                        <div class="wave-bar"></div>
+                    </div>
+                    <p class="text-red-500 font-medium">🔴 正在录音... 请朗读上面的句子</p>
+                    <p class="text-xs text-gray-400 mt-1">停顿约 4 秒会自动结束，也可以随时手动停止</p>
+                    <button onclick="stopRecording()"
+                            class="mt-3 px-5 py-2 rounded-lg bg-red-500 text-white text-sm font-medium hover:bg-red-600 transition">
+                        ⏹ 停止录音并评分
+                    </button>
+                </div>
+                
+                <!-- 识别结果 -->
+                <div id="recognitionResult" class="hidden mt-6">
+                    <p class="text-sm text-gray-500 mb-2">你说的是：</p>
+                    <div id="recognizedText" class="bg-gray-100 rounded-lg p-4 text-lg text-gray-800 italic"></div>
+                </div>
+                
+                <!-- 评分结果 -->
+                <div id="scoreResult" class="hidden mt-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- 分数环 -->
+                        <div class="text-center">
+                            <svg viewBox="0 0 100 100" class="w-40 h-40 mx-auto">
+                                <circle cx="50" cy="50" r="42" fill="none" stroke="#e5e7eb" stroke-width="10"/>
+                                <circle id="scoreCircle" cx="50" cy="50" r="42" fill="none" 
+                                        stroke="#667eea" stroke-width="10" stroke-linecap="round"
+                                        stroke-dasharray="264" stroke-dashoffset="264"
+                                        class="score-ring" transform="rotate(-90 50 50)"/>
+                                <text id="scoreText" x="50" y="48" text-anchor="middle" 
+                                      font-size="28" font-weight="bold" fill="#1f2937">0</text>
+                                <text x="50" y="62" text-anchor="middle" font-size="8" fill="#6b7280">分</text>
+                            </svg>
+                            <p id="scoreLevel" class="text-lg font-bold mt-2"></p>
+                        </div>
+                        
+                        <!-- 逐词对比 -->
+                        <div>
+                            <p class="font-semibold text-gray-700 mb-3">📝 逐{{ '字' if language == 'ja' else '词' }}对比分析</p>
+                            <div id="wordByWord" class="leading-relaxed"></div>
+                            <div class="flex gap-3 mt-4 text-xs text-gray-500">
+                                <span class="flex items-center gap-1">
+                                    <span class="inline-block w-3 h-3 rounded bg-green-200"></span> 正确
+                                </span>
+                                <span class="flex items-center gap-1">
+                                    <span class="inline-block w-3 h-3 rounded bg-red-200"></span> 错误
+                                </span>
+                                <span class="flex items-center gap-1">
+                                    <span class="inline-block w-3 h-3 rounded bg-yellow-200 border border-dashed border-yellow-500"></span> 遗漏
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 反馈 -->
+                    <div id="feedbackBox" class="mt-6 p-4 rounded-lg text-sm"></div>
+                </div>
+                
+                <!-- 操作按钮 -->
+                <div class="flex justify-center gap-3 mt-6">
+                    <button onclick="prevPhrase()" id="prevBtn" class="btn-secondary" disabled>← 上一句</button>
+                    <button onclick="skipPhrase()" class="btn-secondary">跳过</button>
+                    <button onclick="nextPhrase()" id="nextBtn" class="btn-primary">下一句 →</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 场景对话模式 -->
+        <div class="card p-6">
+            <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+                <h3 class="text-lg font-bold text-gray-800">🎭 情景对话模式</h3>
+                <span id="aiStatusBadge" class="badge bg-gray-100 text-gray-500">检测 AI 中…</span>
+            </div>
+            <p class="text-sm text-gray-500 mb-3">
+                模拟真实对话场景，用{{ lang_info.name }}和系统交流。检测到本地 AI 时自动切换为智能陪练。
+                <a href="{{ url_for('dialogue') }}" class="text-indigo-600 underline ml-1">💬 需要逐句纠错？进入场景对话页 →</a>
+            </p>
+
+            <div id="aiStatusTip" class="hidden mb-3 text-xs rounded-lg p-3"></div>
+            
+            <div id="chatArea" class="bg-gray-50 rounded-lg p-4 min-h-[200px] max-h-[300px] overflow-y-auto space-y-3">
+                <div class="text-center text-gray-400 py-8 text-sm">
+                    💡 选择下面的场景开始对话练习
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4">
+                <button onclick="startDialog('free')" class="p-3 border rounded-lg hover:bg-indigo-50 transition text-center">
+                    <span class="text-2xl">💬</span>
+                    <p class="text-xs mt-1">自由闲聊</p>
+                </button>
+                <button onclick="startDialog('restaurant')" class="p-3 border rounded-lg hover:bg-orange-50 transition text-center">
+                    <span class="text-2xl">🍽️</span>
+                    <p class="text-xs mt-1">餐厅点餐</p>
+                </button>
+                <button onclick="startDialog('airport')" class="p-3 border rounded-lg hover:bg-blue-50 transition text-center">
+                    <span class="text-2xl">✈️</span>
+                    <p class="text-xs mt-1">机场值机</p>
+                </button>
+                <button onclick="startDialog('interview')" class="p-3 border rounded-lg hover:bg-purple-50 transition text-center">
+                    <span class="text-2xl">💼</span>
+                    <p class="text-xs mt-1">求职面试</p>
+                </button>
+                <button onclick="startDialog('hotel')" class="p-3 border rounded-lg hover:bg-green-50 transition text-center">
+                    <span class="text-2xl">🏨</span>
+                    <p class="text-xs mt-1">酒店入住</p>
+                </button>
+            </div>
+            
+            <!-- 实时语音对话控制 -->
+            <div class="mt-4 flex items-center gap-2 flex-wrap">
+                <button onclick="startVoiceMode()" id="voiceModeBtn"
+                        class="px-4 py-2 rounded-lg bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-sm font-medium shadow hover:shadow-lg transition">
+                    🎧 开始实时语音对话
+                </button>
+                <button onclick="stopVoiceMode()" id="voiceStopBtn"
+                        class="hidden px-4 py-2 rounded-lg bg-red-500 text-white text-sm font-medium">
+                    ⏹ 结束对话
+                </button>
+                <span id="voiceStatus" class="text-xs text-gray-500"></span>
+            </div>
+            <!-- 实时识别字幕 -->
+            <div id="liveCaption" class="hidden mt-2 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-800 text-sm"></div>
+            <div id="speakingErrorHint" class="hidden mt-2 text-xs text-emerald-600"></div>
+
+            <!-- 对话输入 -->
+            <div id="dialogInput" class="hidden mt-4">
+                <div class="flex gap-2">
+                    <button onclick="toggleDialogRecord()" id="dialogMicBtn" 
+                            class="w-12 h-12 rounded-full bg-gradient-to-br from-green-500 to-emerald-600 text-white text-xl shadow hover:shadow-lg transition">
+                        🎤
+                    </button>
+                    <input type="text" id="dialogText" placeholder="或直接输入你的回答..." 
+                           class="flex-1 border rounded-lg px-4"
+                           onkeydown="if(event.key==='Enter')sendDialog()">
+                    <button onclick="sendDialog()" class="btn-primary text-sm">发送</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 手动输入备选（语音识别失败时） -->
+<div id="manualInputModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+    <div class="card p-6 max-w-lg mx-4">
+        <h3 class="text-lg font-bold text-gray-800 mb-3">⌨️ 手动输入</h3>
+        <p class="text-sm text-gray-500 mb-4">语音识别可能没听清，请手动输入你说的内容：</p>
+        <textarea id="manualInputText" class="w-full border rounded-lg p-3 min-h-[80px]" placeholder="在这里输入..."></textarea>
+        <div class="flex justify-end gap-2 mt-4">
+            <button onclick="closeManualInput()" class="btn-secondary">取消</button>
+            <button onclick="submitManualInput()" class="btn-primary">提交评分</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ==================== 语言环境 ====================
+const IS_JA = {{ 'true' if language == 'ja' else 'false' }};
+const LANG_CODE = '{{ lang_code }}';
+
+// ==================== 句子库 ====================
+const phraseBank = {
+    daily: {
+        easy: [
+            {en: "Hello, how are you today?", zh: "你好，今天怎么样？"},
+            {en: "I'm fine, thank you.", zh: "我很好，谢谢。"},
+            {en: "Nice to meet you.", zh: "很高兴认识你。"},
+            {en: "What's your name?", zh: "你叫什么名字？"},
+            {en: "Where are you from?", zh: "你来自哪里？"},
+            {en: "I am a student.", zh: "我是一名学生。"},
+            {en: "The weather is nice today.", zh: "今天天气很好。"},
+            {en: "I like to read books.", zh: "我喜欢读书。"},
+        ],
+        medium: [
+            {en: "Could you please tell me the time?", zh: "你能告诉我现在几点了吗？"},
+            {en: "I would like to order a cup of coffee.", zh: "我想点一杯咖啡。"},
+            {en: "Excuse me, where is the nearest subway station?", zh: "对不起，最近的地铁站在哪里？"},
+            {en: "I have been learning English for three years.", zh: "我学英语已经三年了。"},
+            {en: "What do you usually do on weekends?", zh: "你周末通常做什么？"},
+        ],
+        hard: [
+            {en: "I was wondering if you could recommend a good restaurant nearby.", zh: "我想知道你是否能推荐附近一家好餐厅。"},
+            {en: "It's been a long time since we last met, hasn't it?", zh: "距离我们上次见面已经很久了，对吧？"},
+            {en: "I'm considering taking up a new hobby this spring.", zh: "我在考虑今年春天培养一个新爱好。"},
+        ]
+    },
+    business: {
+        easy: [
+            {en: "Good morning, welcome to our meeting.", zh: "早上好，欢迎参加我们的会议。"},
+            {en: "Let's start with the agenda.", zh: "我们从议程开始吧。"},
+            {en: "I agree with your proposal.", zh: "我同意你的提议。"},
+        ],
+        medium: [
+            {en: "Could you walk me through the quarterly report?", zh: "你能给我讲解一下季度报告吗？"},
+            {en: "We need to discuss the budget allocation for next quarter.", zh: "我们需要讨论下季度的预算分配。"},
+            {en: "The deadline has been extended by two weeks.", zh: "截止日期延长了两周。"},
+        ],
+        hard: [
+            {en: "Given the current market conditions, I think we should adopt a more conservative approach.", zh: "鉴于目前的市场状况，我认为我们应该采取更保守的策略。"},
+            {en: "Our competitors have launched a new product line that directly targets our core market.", zh: "我们的竞争对手推出了一条新产品线，直接瞄准了我们的核心市场。"},
+        ]
+    },
+    academic: {
+        easy: [
+            {en: "Let me explain my research methodology.", zh: "让我解释一下我的研究方法。"},
+            {en: "This theory was first proposed by Einstein.", zh: "这个理论最初是由爱因斯坦提出的。"},
+        ],
+        medium: [
+            {en: "The results indicate a significant correlation between the two variables.", zh: "结果表明这两个变量之间存在显著相关性。"},
+            {en: "Further investigation is needed to validate these findings.", zh: "需要进一步调查来验证这些发现。"},
+        ],
+        hard: [
+            {en: "While this approach has its merits, it fails to account for the contextual factors we discussed earlier.", zh: "虽然这种方法有其优点，但它没有考虑到我们之前讨论的情境因素。"},
+            {en: "The implications of this study extend beyond the immediate field and suggest potential applications in related disciplines.", zh: "这项研究的意义超出了当前领域，暗示了在相关学科中的潜在应用。"},
+        ]
+    },
+    travel: {
+        easy: [
+            {en: "I would like to book a room for two nights.", zh: "我想预订两晚的房间。"},
+            {en: "Is breakfast included in the price?", zh: "房价包含早餐吗？"},
+            {en: "Where is the boarding gate?", zh: "登机口在哪里？"},
+        ],
+        medium: [
+            {en: "Could you help me with my luggage?", zh: "你能帮我拿一下行李吗？"},
+            {en: "I need to check in for my flight to Beijing.", zh: "我需要办理飞往北京航班的登机手续。"},
+            {en: "What time does the museum close?", zh: "博物馆几点关门？"},
+        ],
+        hard: [
+            {en: "Unfortunately, my connecting flight has been delayed, so I was wondering if you could help me rebook.", zh: "很遗憾，我的联程航班延误了，所以我想知道你能否帮我重新预订。"},
+        ]
+    }
+};
+
+// 场景对话
+const dialogBank = {
+    restaurant: {
+        name: "餐厅点餐",
+        greet: "Welcome to our restaurant! Have you had a chance to look at the menu?",
+        responses: [
+            {keywords: ["menu", "see"], reply: "Here are our specials today. Our chef recommends the grilled salmon."},
+            {keywords: ["order", "want", "like"], reply: "Excellent choice! Would you like any appetizers to start with?"},
+            {keywords: ["water", "drink"], reply: "Certainly! Would you prefer still or sparkling water?"},
+            {keywords: ["bill", "check", "pay"], reply: "Of course! Here's your bill. We accept all major credit cards."},
+            {keywords: ["delicious", "good", "tasty"], reply: "I'm glad you enjoyed your meal! Please come again!"},
+        ],
+        default: "That sounds good! Would you like to hear more about our menu?"
+    },
+    airport: {
+        name: "机场值机",
+        greet: "Good morning! May I see your passport and boarding pass, please?",
+        responses: [
+            {keywords: ["passport", "here"], reply: "Thank you. Window or aisle seat preference?"},
+            {keywords: ["aisle"], reply: "Got it. Here's your boarding pass. Gate B12, boarding at 9:30."},
+            {keywords: ["window"], reply: "Perfect. Here's your boarding pass. Gate B12, boarding at 9:30."},
+            {keywords: ["luggage", "bag"], reply: "Please place your bag on the scale. It's within the weight limit."},
+            {keywords: ["gate", "where"], reply: "Your gate is B12. Boarding starts at 9:30 from Terminal 2."},
+        ],
+        default: "Alright, let me know if you need anything else for your flight."
+    },
+    interview: {
+        name: "求职面试",
+        greet: "Tell me a little about yourself and why you're interested in this position.",
+        responses: [
+            {keywords: ["experience", "work"], reply: "Interesting! And what would you say is your greatest professional achievement?"},
+            {keywords: ["skill", "strength"], reply: "Those are valuable skills. Can you give an example of how you've used them?"},
+            {keywords: ["team", "teamwork"], reply: "Teamwork is essential here. How do you handle disagreements with colleagues?"},
+            {keywords: ["company", "know"], reply: "Great question! What specifically interests you about our company?"},
+            {keywords: ["salary", "expectation"], reply: "We'll discuss compensation in the next round. Any other questions?"},
+        ],
+        default: "That's a thoughtful answer. Let's move on to the next question."
+    },
+    hotel: {
+        name: "酒店入住",
+        greet: "Good evening! Do you have a reservation with us?",
+        responses: [
+            {keywords: ["reservation", "book", "yes"], reply: "Perfect! Could I have the name the reservation is under?"},
+            {keywords: ["name", "here"], reply: "Found it! A deluxe room for two nights. How would you like to pay?"},
+            {keywords: ["key", "room"], reply: "Your room is 1205 on the 12th floor. Here's your key card."},
+            {keywords: ["wifi", "internet"], reply: "The Wi-Fi password is on your key card. Let me know if you need anything else!"},
+            {keywords: ["breakfast", "morning"], reply: "Breakfast is served on the 2nd floor from 7 to 10 AM. Enjoy your stay!"},
+        ],
+        default: "Is there anything else I can help you with during your stay?"
+    }
+};
+
+// 日语句子库
+const phraseBankJa = {
+    daily: {
+        easy: [
+            {en: "おはようございます。", zh: "早上好。"},
+            {en: "お元気ですか。", zh: "你好吗？"},
+            {en: "はじめまして。どうぞよろしくお願いします。", zh: "初次见面，请多关照。"},
+            {en: "お名前は何ですか。", zh: "你叫什么名字？"},
+            {en: "私は学生です。", zh: "我是学生。"},
+            {en: "今日はいい天気ですね。", zh: "今天天气真好。"},
+            {en: "本を読むのが好きです。", zh: "我喜欢读书。"},
+            {en: "すみません、ちょっといいですか。", zh: "不好意思，可以打扰一下吗？"},
+        ],
+        medium: [
+            {en: "今何時か教えていただけますか。", zh: "能告诉我现在几点吗？"},
+            {en: "コーヒーを一杯お願いします。", zh: "请给我一杯咖啡。"},
+            {en: "すみません、一番近い駅はどこですか。", zh: "请问最近的车站在哪里？"},
+            {en: "日本語を三年間勉強しています。", zh: "我学日语已经三年了。"},
+            {en: "週末はいつも何をしていますか。", zh: "你周末通常做什么？"},
+        ],
+        hard: [
+            {en: "近くにおすすめのレストランがあったら教えてください。", zh: "如果附近有推荐的餐厅请告诉我。"},
+            {en: "お久しぶりですね。お元気でしたか。", zh: "好久不见，你还好吗？"},
+            {en: "今年の春から新しい趣味を始めようと思っています。", zh: "我打算今年春天开始培养新爱好。"},
+        ]
+    },
+    business: {
+        easy: [
+            {en: "おはようございます。会議へようこそ。", zh: "早上好，欢迎参加会议。"},
+            {en: "お世話になっております。", zh: "承蒙关照。"},
+            {en: "その提案に賛成です。", zh: "我同意这个提议。"},
+        ],
+        medium: [
+            {en: "四半期報告書について説明していただけますか。", zh: "能说明一下季度报告吗？"},
+            {en: "来四半期の予算配分について話し合う必要があります。", zh: "我们需要讨论下季度的预算分配。"},
+            {en: "締め切りが二週間延びました。", zh: "截止日期延长了两周。"},
+        ],
+        hard: [
+            {en: "現在の市場状況を考えると、より慎重な方法を取るべきだと思います。", zh: "考虑到当前市场状况，我认为应该采取更谨慎的方式。"},
+            {en: "競合他社が私たちの中核市場を狙う新製品を発表しました。", zh: "竞争对手发布了瞄准我们核心市场的新产品。"},
+        ]
+    },
+    academic: {
+        easy: [
+            {en: "研究の方法について説明します。", zh: "我来说明研究方法。"},
+            {en: "この理論はアインシュタインによって提唱されました。", zh: "这个理论由爱因斯坦提出。"},
+        ],
+        medium: [
+            {en: "結果は二つの変数の間に有意な相関があることを示しています。", zh: "结果表明两个变量之间存在显著相关。"},
+            {en: "この発見を検証するにはさらなる調査が必要です。", zh: "验证这一发现需要进一步调查。"},
+        ],
+        hard: [
+            {en: "この方法には利点がありますが、先ほど議論した状況要因を考慮していません。", zh: "这种方法有优点，但没有考虑刚才讨论的情境因素。"},
+            {en: "本研究の意義は分野を超え、関連分野への応用の可能性を示しています。", zh: "本研究的意义超越本领域，显示了在相关领域应用的可能。"},
+        ]
+    },
+    travel: {
+        easy: [
+            {en: "二泊で部屋を予約したいのですが。", zh: "我想预订两晚的房间。"},
+            {en: "料金に朝食は含まれていますか。", zh: "费用包含早餐吗？"},
+            {en: "搭乗口はどこですか。", zh: "登机口在哪里？"},
+        ],
+        medium: [
+            {en: "荷物を運んでいただけますか。", zh: "能帮我搬一下行李吗？"},
+            {en: "北京行きの飛行機のチェックインをしたいのですが。", zh: "我想办理飞往北京的登机手续。"},
+            {en: "博物館は何時に閉まりますか。", zh: "博物馆几点关门？"},
+        ],
+        hard: [
+            {en: "乗り継ぎ便が遅れてしまったので、予約を変更していただけないでしょうか。", zh: "转机航班延误了，能否帮我改签？"},
+        ]
+    }
+};
+
+// 日语场景对话
+const dialogBankJa = {
+    restaurant: {
+        name: "餐厅点餐",
+        greet: "いらっしゃいませ。メニューはお決まりですか。",
+        responses: [
+            {keywords: ["メニュー", "見ます", "ください"], reply: "こちらが本日のおすすめです。シェフは焼き魚をすすめています。"},
+            {keywords: ["注文", "お願い"], reply: "かしこまりました。前菜はいかがですか。"},
+            {keywords: ["水", "飲み物"], reply: "かしこまりました。お水でよろしいですか。"},
+            {keywords: ["会計", "払", "お金"], reply: "こちらがお会計です。カードも使えます。"},
+            {keywords: ["おいしい", "よかった"], reply: "ありがとうございます。またお越しください。"},
+        ],
+        default: "かしこまりました。ほかにご注文はありますか。"
+    },
+    airport: {
+        name: "机场值机",
+        greet: "おはようございます。パスポートと搭乗券をお願いします。",
+        responses: [
+            {keywords: ["パスポート", "はい"], reply: "ありがとうございます。窓側と通路側、どちらになさいますか。"},
+            {keywords: ["通路"], reply: "かしこまりました。搭乗券です。ゲートはB12、九時半搭乗です。"},
+            {keywords: ["窓"], reply: "かしこまりました。搭乗券です。ゲートはB12、九時半搭乗です。"},
+            {keywords: ["荷物", "かばん"], reply: "荷物をはかりに載せてください。重量は問題ありません。"},
+            {keywords: ["ゲート", "どこ"], reply: "ゲートはB12です。第二ターミナルから九時半に搭乗します。"},
+        ],
+        default: "ほかにご質問があればお知らせください。"
+    },
+    interview: {
+        name: "求职面试",
+        greet: "まず、自己紹介とこの仕事に興味を持った理由を教えてください。",
+        responses: [
+            {keywords: ["経験", "仕事"], reply: "興味深いですね。これまでの最大の成果は何ですか。"},
+            {keywords: ["スキル", "強み"], reply: "貴重なスキルですね。具体的な例を教えてください。"},
+            {keywords: ["チーム", "協力"], reply: "チームワークは大切です。意見が合わないときはどうしますか。"},
+            {keywords: ["会社", "知りたい"], reply: "いい質問ですね。当社のどこに魅力を感じましたか。"},
+            {keywords: ["給料", "待遇"], reply: "給与は次の面接でお話しします。ほかに質問はありますか。"},
+        ],
+        default: "なるほど。では次の質問に移りましょう。"
+    },
+    hotel: {
+        name: "酒店入住",
+        greet: "こんばんは。ご予約はございますか。",
+        responses: [
+            {keywords: ["予約", "はい"], reply: "かしこまりました。お名前をお願いします。"},
+            {keywords: ["名前", "です"], reply: "確認できました。二泊のデラックスルームです。お支払い方法はいかがなさいますか。"},
+            {keywords: ["鍵", "部屋"], reply: "お部屋は十二階の1205号室です。こちらが鍵です。"},
+            {keywords: ["Wi-Fi", "インターネット"], reply: "Wi-Fiのパスワードは鍵に書いてあります。"},
+            {keywords: ["朝食", "朝"], reply: "朝食は二階で七時から十時までです。ごゆっくりお過ごしください。"},
+        ],
+        default: "ほかに何かお手伝いできることはございますか。"
+    }
+};
+
+const ACTIVE_PHRASES = IS_JA ? phraseBankJa : phraseBank;
+const ACTIVE_DIALOGS = IS_JA ? dialogBankJa : dialogBank;
+
+// ==================== 状态 ====================
+let state = {
+    difficulty: 'easy',
+    category: null,
+    phrases: [],
+    currentIdx: 0,
+    recognition: null,
+    isRecording: false,
+    scores: { excellent: 0, good: 0, try: 0, total: 0 },
+    // 对话状态
+    dialogMode: null,
+    dialogHistory: []
+};
+
+// ==================== 浏览器检测 ====================
+function checkBrowserSupport() {
+    // 检查安全上下文
+    if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        document.getElementById('secureAlert').classList.remove('hidden');
+    }
+    
+    // 检查 SpeechRecognition
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        document.getElementById('compatAlert').classList.remove('hidden');
+        return false;
+    }
+    return true;
+}
+
+// ==================== 难度选择 ====================
+function setDifficulty(diff) {
+    state.difficulty = diff;
+    document.querySelectorAll('.diff-btn').forEach(btn => {
+        btn.className = 'diff-btn flex-1 py-2 rounded-lg text-sm font-medium ' + 
+            (btn.dataset.diff === diff ? 
+                (diff === 'easy' ? 'level-easy border border-green-300' :
+                 diff === 'medium' ? 'level-medium border border-yellow-300' :
+                 'level-hard border border-red-300') :
+                'bg-gray-100 text-gray-600');
+    });
+}
+
+// ==================== 加载句子 ====================
+function loadPhrases(category) {
+    state.category = category;
+    state.phrases = ACTIVE_PHRASES[category][state.difficulty] || ACTIVE_PHRASES[category]['easy'];
+    state.currentIdx = 0;
+    
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('practiceArea').classList.remove('hidden');
+    
+    // 更新类别显示
+    const names = IS_JA
+        ? {daily: '日常会話', business: 'ビジネス日本語', academic: '学術表現', travel: '旅行日本語'}
+        : {daily: '日常对话', business: '商务英语', academic: '学术表达', travel: '旅行英语'};
+    document.getElementById('phraseCategory').textContent = names[category] || category;
+    document.getElementById('phraseTotal').textContent = state.phrases.length;
+    
+    // 更新难度徽章
+    const diffBadge = document.getElementById('phraseDifficulty');
+    const diffNames = {easy: '简单', medium: '中等', hard: '困难'};
+    diffBadge.textContent = diffNames[state.difficulty];
+    diffBadge.className = 'level-badge ' + 
+        (state.difficulty === 'easy' ? 'level-easy' : state.difficulty === 'medium' ? 'level-medium' : 'level-hard');
+    
+    showPhrase();
+}
+
+function showPhrase() {
+    cancelRecording();
+    if (state.currentIdx >= state.phrases.length) {
+        alert('🎉 恭喜！你已完成所有练习！\n\n点击"跳过"继续下一轮，或选择其他类别。');
+        state.currentIdx = 0;
+    }
+    
+    const phrase = state.phrases[state.currentIdx];
+    document.getElementById('targetSentence').textContent = phrase.en;
+    document.getElementById('phraseTranslation').textContent = phrase.zh;
+    document.getElementById('phraseIdx').textContent = state.currentIdx + 1;
+    
+    // 隐藏结果
+    document.getElementById('scoreResult').classList.add('hidden');
+    document.getElementById('recognitionResult').classList.add('hidden');
+    document.getElementById('nextBtn').disabled = false;
+}
+
+function speakTarget() {
+    const phrase = state.phrases[state.currentIdx];
+    speak(phrase.en);
+}
+
+function prevPhrase() {
+    if (state.currentIdx > 0) {
+        state.currentIdx--;
+        showPhrase();
+    }
+}
+
+function skipPhrase() {
+    state.currentIdx++;
+    showPhrase();
+}
+
+function nextPhrase() {
+    state.currentIdx++;
+    showPhrase();
+}
+
+// ==================== 语音识别 ====================
+function toggleRecording() {
+    if (state.isRecording) {
+        stopRecording();
+    } else {
+        startRecording();
+    }
+}
+
+function resetRecordingUI() {
+    const micBtn = document.getElementById('micBtn');
+    micBtn.classList.remove('mic-recording');
+    micBtn.textContent = '🎤';
+    document.getElementById('recordingStatus').classList.add('hidden');
+}
+
+function startRecording() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        alert('❌ 您的浏览器不支持语音识别\n\n请使用 Google Chrome 或 Microsoft Edge 浏览器');
+        return;
+    }
+    if (state.isRecording) return;
+    
+    state.recognition = new SpeechRecognition();
+    state.recognition.lang = LANG_CODE;
+    state.recognition.continuous = false;
+    state.recognition.interimResults = true;
+    state.recognition.maxAlternatives = 1;
+    
+    state.isRecording = true;
+    state.recordFinished = false;
+    state.finalTranscript = '';
+    state.interimTranscript = '';
+    
+    // UI 更新
+    const micBtn = document.getElementById('micBtn');
+    micBtn.classList.add('mic-recording');
+    micBtn.textContent = '⏹';
+    document.getElementById('recordingStatus').classList.remove('hidden');
+    document.getElementById('recognitionResult').classList.add('hidden');
+    document.getElementById('scoreResult').classList.add('hidden');
+    
+    // 结束录音（幂等）：无论自动结束、手动停止还是异常，都只结算一次
+    state.finishRecording = function() {
+        if (state.recordFinished) return;
+        state.recordFinished = true;
+        clearTimeout(state.silenceTimer);
+        clearTimeout(state.maxRecordTimer);
+        clearTimeout(state.stopFallbackTimer);
+        state.isRecording = false;
+        resetRecordingUI();
+        
+        const text = (state.finalTranscript + ' ' + state.interimTranscript)
+            .replace(/\s+/g, ' ').trim();
+        if (text) {
+            document.getElementById('recognizedText').textContent = text;
+            document.getElementById('recognitionResult').classList.remove('hidden');
+            scorePronunciation(text, state.phrases[state.currentIdx].en);
+        } else {
+            // 没有识别结果，提供手动输入
+            openManualInput();
+        }
+    };
+    
+    state.recognition.onresult = function(event) {
+        let interimTranscript = '';
+        
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+                state.finalTranscript += transcript;
+            } else {
+                interimTranscript += transcript;
+            }
+        }
+        state.interimTranscript = interimTranscript;
+        
+        // 实时显示
+        const shown = (state.finalTranscript + ' ' + state.interimTranscript).trim();
+        if (shown) {
+            document.getElementById('recognitionResult').classList.remove('hidden');
+            document.getElementById('recognizedText').textContent = shown;
+        }
+        
+        // 说话后停顿约 4 秒自动结束，避免一直停留在录音状态
+        clearTimeout(state.silenceTimer);
+        if (shown) {
+            state.silenceTimer = setTimeout(() => stopRecording(true), 4000);
+        }
+    };
+    
+    state.recognition.onerror = function(event) {
+        console.error('Recognition error:', event.error);
+        
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            alert('❌ 麦克风权限被拒绝\n\n请在浏览器设置中允许麦克风访问');
+        } else if (event.error === 'network') {
+            alert('⚠️ 网络错误\n\nWeb Speech Recognition 需要联网使用，或尝试手动输入');
+        }
+        // no-speech / aborted 等交给 onend 统一结算
+    };
+    
+    state.recognition.onend = function() {
+        state.finishRecording();
+    };
+    
+    try {
+        state.recognition.start();
+    } catch (e) {
+        console.error(e);
+        clearTimeout(state.silenceTimer);
+        clearTimeout(state.maxRecordTimer);
+        state.recordFinished = true;
+        state.isRecording = false;
+        resetRecordingUI();
+        alert('❌ 无法启动语音识别，请刷新页面重试');
+        openManualInput();
+        return;
+    }
+    
+    // 最长 30 秒自动结束；12 秒没有任何语音也结束，避免空等
+    state.maxRecordTimer = setTimeout(() => stopRecording(true), 30000);
+    state.silenceTimer = setTimeout(() => {
+        if (!(state.finalTranscript + state.interimTranscript).trim()) stopRecording(true);
+    }, 12000);
+}
+
+function stopRecording(auto) {
+    if (!state.recognition || !state.isRecording) return;
+    try {
+        state.recognition.stop();
+    } catch (e) {
+        // stop() 失败时直接收尾
+        state.finishRecording();
+        return;
+    }
+    // 个别浏览器 stop() 后迟迟不触发 onend，1.5 秒后强制收尾
+    clearTimeout(state.stopFallbackTimer);
+    state.stopFallbackTimer = setTimeout(() => {
+        if (!state.isRecording) return;
+        try { state.recognition.abort(); } catch (e) {}
+        state.finishRecording();
+    }, 1500);
+}
+
+// 切换句子时取消录音，避免把上一句的结果算到新句子上
+function cancelRecording() {
+    if (!state.isRecording) return;
+    state.recordFinished = true;
+    clearTimeout(state.silenceTimer);
+    clearTimeout(state.maxRecordTimer);
+    clearTimeout(state.stopFallbackTimer);
+    try { state.recognition.abort(); } catch (e) {}
+    state.isRecording = false;
+    resetRecordingUI();
+}
+
+// ==================== 手动输入 ====================
+function openManualInput() {
+    document.getElementById('manualInputModal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('manualInputText').focus(), 100);
+}
+
+function closeManualInput() {
+    document.getElementById('manualInputModal').classList.add('hidden');
+    document.getElementById('manualInputText').value = '';
+}
+
+function submitManualInput() {
+    const text = document.getElementById('manualInputText').value.trim();
+    if (text) {
+        document.getElementById('recognizedText').textContent = text;
+        document.getElementById('recognitionResult').classList.remove('hidden');
+        scorePronunciation(text, state.phrases[state.currentIdx].en);
+    }
+    closeManualInput();
+}
+
+// ==================== 评分算法 ====================
+function scorePronunciation(userText, targetText) {
+    window._lastUserText = userText;
+    // 标准化文本：英语去标点按词切分；日语去标点按字符切分
+    const normalize = (s) => IS_JA
+        ? s.replace(/[\s、。，．！？!?「」『』（）()・…~～]/g, '').toLowerCase()
+        : s.toLowerCase().replace(/[^\w\s]/g, '').trim();
+
+    const units = (s) => IS_JA ? Array.from(normalize(s)) : normalize(s).split(/\s+/).filter(Boolean);
+    const userWords = units(userText);
+    const targetWords = units(targetText);
+    
+    // 词级别对比（最长公共子序列 LCS）
+    const m = targetWords.length;
+    const n = userWords.length;
+    
+    // 计算 LCS 长度
+    const dp = Array.from({length: m + 1}, () => Array(n + 1).fill(0));
+    for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+            if (targetWords[i-1] === userWords[j-1]) {
+                dp[i][j] = dp[i-1][j-1] + 1;
+            } else {
+                dp[i][j] = Math.max(dp[i-1][j], dp[i][j-1]);
+            }
+        }
+    }
+    const lcsLength = dp[m][n];
+    
+    // 计算相似度分数
+    const similarity = lcsLength / Math.max(m, n);
+    const score = Math.round(similarity * 100);
+    
+    // 回溯找出匹配的词
+    const wordStatus = [];
+    let i = m, j = n;
+    const matches = new Set();
+    
+    while (i > 0 && j > 0) {
+        if (targetWords[i-1] === userWords[j-1]) {
+            matches.add(i-1);
+            i--; j--;
+        } else if (dp[i-1][j] > dp[i][j-1]) {
+            i--;
+        } else {
+            j--;
+        }
+    }
+    
+    // 构建对比显示
+    for (let k = 0; k < m; k++) {
+        wordStatus.push({
+            word: targetWords[k],
+            status: matches.has(k) ? 'correct' : 'missing'
+        });
+    }
+    
+    // 也找出用户多说的词
+    const userExtraWords = userWords.filter((w, idx) => {
+        // 简化检查
+        return !targetWords.includes(w);
+    });
+    
+    // 更新分数显示
+    displayScore(score, wordStatus, targetText, userText, userExtraWords);
+    updateStats(score);
+}
+
+function displayScore(score, wordStatus, targetText, userText, extraWords) {
+    const scoreResult = document.getElementById('scoreResult');
+    scoreResult.classList.remove('hidden');
+    scoreResult.classList.add('fade-in');
+    
+    // 分数环动画
+    const circle = document.getElementById('scoreCircle');
+    const circumference = 264;
+    const offset = circumference - (score / 100 * circumference);
+    
+    // 重置动画
+    circle.style.strokeDashoffset = circumference;
+    document.getElementById('scoreText').textContent = '0';
+    
+    // 颜色
+    let color = '#667eea';
+    let level = '';
+    let levelText = '';
+    let feedback = '';
+    
+    if (score >= 90) {
+        color = '#10b981';
+        level = 'excellent';
+        levelText = '🌟 优秀！';
+        feedback = '<div class="bg-green-50 border border-green-200 text-green-800">太棒了！你的发音非常清晰准确！继续保持！</div>';
+    } else if (score >= 70) {
+        color = '#3b82f6';
+        level = 'good';
+        levelText = '👍 不错！';
+        feedback = '<div class="bg-blue-50 border border-blue-200 text-blue-800">表现良好！注意一下标黄的部分，再读一遍会更好。</div>';
+    } else if (score >= 50) {
+        color = '#f59e0b';
+        level = 'fair';
+        levelText = '💪 加油！';
+        feedback = '<div class="bg-yellow-50 border border-yellow-200 text-yellow-800">能说出大部分内容！多读几遍目标句子，注意遗漏和错误的部分。</div>';
+    } else {
+        color = '#ef4444';
+        level = 'try';
+        levelText = '📚 多练习';
+        feedback = '<div class="bg-red-50 border border-red-200 text-red-800">别灰心！先多听几遍原音，然后逐句跟读练习。</div>';
+    }
+    
+    circle.setAttribute('stroke', color);
+    
+    // 动画数字
+    let currentScore = 0;
+    const scoreText = document.getElementById('scoreText');
+    const timer = setInterval(() => {
+        currentScore++;
+        scoreText.textContent = currentScore;
+        if (currentScore >= score) {
+            clearInterval(timer);
+        }
+    }, 15);
+    
+    setTimeout(() => {
+        circle.style.strokeDashoffset = offset;
+    }, 50);
+    
+    document.getElementById('scoreLevel').textContent = levelText;
+    document.getElementById('scoreLevel').style.color = color;
+    
+    // 逐词对比
+    const wordByWord = document.getElementById('wordByWord');
+    wordByWord.innerHTML = wordStatus.map(item => {
+        if (item.status === 'correct') {
+            return `<span class="word-item word-correct">${item.word}</span>`;
+        } else {
+            return `<span class="word-item word-missing" title="遗漏或发音错误">${item.word}</span>`;
+        }
+    }).join(' ');
+    
+    // 如果有用户多说的词
+    if (extraWords.length > 0) {
+        wordByWord.innerHTML += `<div class="mt-3 text-xs text-gray-500">你还说了: <span class="word-item word-wrong">${extraWords.join(', ')}</span></div>`;
+    }
+    
+    // 反馈
+    document.getElementById('feedbackBox').innerHTML = feedback;
+}
+
+function updateStats(score) {
+    state.scores.total += score;
+    
+    if (score >= 80) state.scores.excellent++;
+    else if (score >= 60) state.scores.good++;
+    else state.scores.try++;
+    
+    document.getElementById('totalScore').textContent = state.scores.total;
+    document.getElementById('countExcellent').textContent = state.scores.excellent;
+    document.getElementById('countGood').textContent = state.scores.good;
+    document.getElementById('countTry').textContent = state.scores.try;
+
+    // 持久化到数据库
+    const phrase = state.phrases[state.currentIdx];
+    if (phrase) {
+        fetch('/api/speaking/record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                sentence: phrase.en,
+                user_text: (window._lastUserText || ''),
+                score: score,
+                category: state.category || '',
+                difficulty: state.difficulty || ''
+            })
+        });
+    }
+}
+
+// 从服务器加载口语历史统计
+function loadSpeakingHistory() {
+    fetch('/api/speaking/stats')
+        .then(r => r.json())
+        .then(d => {
+            const box = document.getElementById('speakingHistory');
+            if (!box) return;
+            let html = `
+                <div class="grid grid-cols-3 gap-2 text-center mb-3">
+                    <div class="bg-indigo-50 rounded p-2">
+                        <p class="text-lg font-bold text-indigo-600">${d.total}</p>
+                        <p class="text-xs text-gray-500">总练习</p>
+                    </div>
+                    <div class="bg-green-50 rounded p-2">
+                        <p class="text-lg font-bold text-green-600">${d.avg}</p>
+                        <p class="text-xs text-gray-500">平均分</p>
+                    </div>
+                    <div class="bg-orange-50 rounded p-2">
+                        <p class="text-lg font-bold text-orange-600">${d.best}</p>
+                        <p class="text-xs text-gray-500">最高分</p>
+                    </div>
+                </div>`;
+            if (d.weak && d.weak.length) {
+                html += `<p class="text-xs font-semibold text-gray-600 mb-1">🎯 需要加强的句子</p>
+                    <div class="space-y-1">${d.weak.map(w => `
+                        <div class="text-xs bg-red-50 rounded p-2 text-red-700">
+                            <span class="font-medium">${w.avg_score}分</span> · ${w.sentence.substring(0, 40)}${w.sentence.length > 40 ? '...' : ''}
+                        </div>`).join('')}</div>`;
+            } else {
+                html += `<p class="text-xs text-gray-400 text-center py-2">还没有练习记录</p>`;
+            }
+            box.innerHTML = html;
+        })
+        .catch(() => {});
+}
+
+document.addEventListener('DOMContentLoaded', loadSpeakingHistory);
+
+// ==================== 情景对话 ====================
+const FREE_SCENE = IS_JA
+    ? { name: '自由闲聊', greet: 'こんにちは！今日はどんな話をしましょうか。' }
+    : { name: 'Free Talk', greet: "Hi there! What would you like to talk about today?" };
+
+function startDialog(scene) {
+    state.dialogMode = scene;
+    state.dialogHistory = [];
+
+    const chatArea = document.getElementById('chatArea');
+    const sceneData = scene === 'free'
+        ? FREE_SCENE
+        : (ACTIVE_DIALOGS[scene] || FREE_SCENE);
+
+    chatArea.innerHTML = `
+        <div class="text-center text-gray-400 text-sm">
+            🎭 ${sceneData.name}${aiReady ? ' · AI 陪练' : ''}
+        </div>
+    `;
+
+    // 系统开场白
+    addChatMessage('system', sceneData.greet);
+    if (aiReady) {
+        state.dialogHistory.push({ role: 'assistant', content: sceneData.greet });
+    }
+
+    document.getElementById('dialogInput').classList.remove('hidden');
+    document.getElementById('dialogText').focus();
+}
+
+function addChatMessage(role, text) {
+    const chatArea = document.getElementById('chatArea');
+    
+    const div = document.createElement('div');
+    div.className = 'flex gap-2 ' + (role === 'user' ? 'flex-row-reverse' : '');
+    
+    if (role === 'user') {
+        div.innerHTML = `
+            <div class="bg-indigo-500 text-white rounded-lg rounded-tr-none p-3 max-w-[75%]">
+                ${text}
+            </div>
+            <div class="w-8 h-8 rounded-full bg-indigo-200 flex items-center justify-center text-sm">👤</div>
+        `;
+    } else {
+        div.innerHTML = `
+            <div class="w-8 h-8 rounded-full bg-purple-200 flex items-center justify-center text-sm">🤖</div>
+            <div class="bg-white border rounded-lg rounded-tl-none p-3 max-w-[75%] text-gray-700">
+                ${text}
+            </div>
+        `;
+    }
+    
+    chatArea.appendChild(div);
+    chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+let dialogRecognizing = false;
+
+function toggleDialogRecord() {
+    if (dialogRecognizing) {
+        // 停止
+        dialogRecognizing = false;
+        const btn = document.getElementById('dialogMicBtn');
+        btn.classList.remove('mic-recording');
+        btn.textContent = '🎤';
+        
+        if (state.dialogRecognition) {
+            state.dialogRecognition.stop();
+        }
+    } else {
+        // 开始
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            alert('❌ 您的浏览器不支持语音识别，请手动输入');
+            return;
+        }
+        
+        state.dialogRecognition = new SpeechRecognition();
+        state.dialogRecognition.lang = LANG_CODE;
+        state.dialogRecognition.continuous = false;
+        state.dialogRecognition.interimResults = false;
+        
+        dialogRecognizing = true;
+        const btn = document.getElementById('dialogMicBtn');
+        btn.classList.add('mic-recording');
+        btn.textContent = '🔴';
+        
+        state.dialogRecognition.onresult = function(event) {
+            const text = event.results[0][0].transcript;
+            document.getElementById('dialogText').value = text;
+        };
+        
+        state.dialogRecognition.onend = function() {
+            dialogRecognizing = false;
+            const btn = document.getElementById('dialogMicBtn');
+            btn.classList.remove('mic-recording');
+            btn.textContent = '🎤';
+            
+            // 自动发送
+            const text = document.getElementById('dialogText').value.trim();
+            if (text) {
+                sendDialog();
+            }
+        };
+        
+        try {
+            state.dialogRecognition.start();
+        } catch (e) {
+            console.error(e);
+            dialogRecognizing = false;
+            btn.classList.remove('mic-recording');
+            btn.textContent = '🎤';
+            alert('❌ 无法启动语音识别，请刷新页面重试');
+        }
+    }
+}
+
+let aiReady = false;
+
+function checkAIStatus() {
+    return fetch('/api/speaking/ai_status')
+        .then(r => r.json())
+        .then(d => {
+            aiReady = !!(d.configured && d.online);
+            const badge = document.getElementById('aiStatusBadge');
+            const tip = document.getElementById('aiStatusTip');
+            if (aiReady) {
+                badge.className = 'badge bg-green-100 text-green-700';
+                badge.textContent = '🟢 本地 AI 已连接';
+                tip.className = 'mb-3 text-xs rounded-lg p-3 bg-green-50 text-green-700';
+                tip.textContent = `模型：${d.model}　服务：${d.base_url}`;
+            } else if (d.configured) {
+                badge.className = 'badge bg-amber-100 text-amber-700';
+                badge.textContent = '🟠 AI 未连接';
+                tip.className = 'mb-3 text-xs rounded-lg p-3 bg-amber-50 text-amber-700';
+                tip.innerHTML = `已配置 ${d.model || '模型'}，但服务未响应（${d.detail}）。` +
+                    '请确认 Ollama 已启动；未连接时自动使用规则对话。';
+            } else {
+                badge.className = 'badge bg-gray-100 text-gray-500';
+                badge.textContent = '⚪ 规则对话模式';
+                tip.className = 'mb-3 text-xs rounded-lg p-3 bg-gray-50 text-gray-600';
+                tip.innerHTML = '尚未配置 AI。前往 <a href="/settings" class="underline text-indigo-600">设置</a> 填写' +
+                    ' Base URL（如 http://127.0.0.1:11434/v1）与模型名（如 qwen2.5:7b）即可启用不限量本地陪练。';
+            }
+            tip.classList.remove('hidden');
+        })
+        .catch(() => {
+            const badge = document.getElementById('aiStatusBadge');
+            badge.className = 'badge bg-gray-100 text-gray-500';
+            badge.textContent = '⚪ 规则对话模式';
+        });
+}
+
+// ==================== 实时语音对话（豆包式：聆听→思考→说话→自动续听） ====================
+const V = {
+    active: false, phase: 'idle', recog: null,
+    finalText: '', interimText: '', silenceTimer: null,
+    submitting: false, ttsQueue: [], ttsBusy: false, ttsBuffer: '',
+    aiFull: '', bubble: null
+};
+
+const SILENCE_MS = 1100;
+
+function updateVoiceStatus(phase, extra) {
+    V.phase = phase;
+    const el = document.getElementById('voiceStatus');
+    if (!el) return;
+    const map = {
+        listening: '🎤 正在聆听…直接说话，停顿后自动发送',
+        thinking: '🤔 AI 正在思考…',
+        speaking: '🔊 AI 正在说话…'
+    };
+    el.textContent = extra || map[phase] || '';
+    el.className = 'text-xs ' + (
+        phase === 'listening' ? 'text-green-600' :
+        phase === 'thinking' ? 'text-amber-600' :
+        phase === 'speaking' ? 'text-indigo-600' : 'text-gray-500');
+}
+
+function setCaption(text) {
+    const el = document.getElementById('liveCaption');
+    if (!el) return;
+    if (!text) { el.classList.add('hidden'); el.textContent = ''; return; }
+    el.classList.remove('hidden');
+    el.textContent = '👤 ' + text;
+}
+
+async function startVoiceMode() {
+    // 页面加载时 AI 可能尚未启动，点击时再实时检测一次
+    if (!aiReady) {
+        updateVoiceStatus('idle', '正在检测本地 AI…');
+        try { await checkAIStatus(); } catch (e) {}
+    }
+
+    if (!aiReady) {
+        alert('本地 AI 未连接。\n\n请确认 Ollama 已启动：\n' +
+              'E:\\traeproject\\LinguaLearn\\.cache\\ollama\\app\\ollama app.exe\n\n' +
+              '启动后稍等几秒再点一次即可。');
+        return;
+    }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { alert('当前浏览器不支持语音识别，请使用 Chrome 或 Edge。'); return; }
+
+    V.active = true;
+
+    if (!state.dialogMode) {
+        startDialog('free');
+        const greet = (ACTIVE_DIALOGS['free'] || FREE_SCENE).greet;
+        V.ttsQueue.push(greet);
+        pumpTTS();
+    }
+
+    document.getElementById('voiceModeBtn').classList.add('hidden');
+    document.getElementById('voiceStopBtn').classList.remove('hidden');
+    document.getElementById('dialogInput').classList.add('hidden');
+    listen();
+}
+
+function stopVoiceMode() {
+    V.active = false;
+    clearTimeout(V.silenceTimer);
+    if (V.recog) { try { V.recog.abort(); } catch (e) {} V.recog = null; }
+    stopTTS();
+    updateVoiceStatus('idle', '已结束语音对话');
+    document.getElementById('voiceModeBtn').classList.remove('hidden');
+    document.getElementById('voiceStopBtn').classList.add('hidden');
+    document.getElementById('dialogInput').classList.remove('hidden');
+    setCaption('');
+}
+
+function listen() {
+    if (!V.active) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (V.recog) { try { V.recog.abort(); } catch (e) {} }
+
+    V.finalText = '';
+    V.interimText = '';
+    V.submitting = false;
+
+    const r = new SR();
+    r.lang = LANG_CODE;
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+
+    r.onresult = (e) => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+            const t = e.results[i][0].transcript;
+            if (e.results[i].isFinal) V.finalText += t;
+            else interim += t;
+        }
+        V.interimText = interim;
+        setCaption((V.finalText + interim).trim());
+        // 说话即打断 AI 朗读
+        if (V.phase === 'speaking') stopTTS();
+        resetSilenceTimer();
+    };
+
+    r.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+            updateVoiceStatus('idle', '❌ 麦克风权限被拒绝，请在浏览器地址栏允许');
+            V.active = false;
+        } else if (e.error === 'no-speech') {
+            // 正常：静默超时，忽略
+        }
+    };
+
+    r.onend = () => {
+        if (!V.active || V.submitting) return;
+        const text = (V.finalText + V.interimText).trim();
+        if (text) submitVoice();
+        else if (V.phase === 'listening') setTimeout(listen, 350);
+    };
+
+    V.recog = r;
+    updateVoiceStatus('listening');
+    try { r.start(); } catch (e) {}
+}
+
+function resetSilenceTimer() {
+    clearTimeout(V.silenceTimer);
+    V.silenceTimer = setTimeout(() => {
+        if (!V.active || V.phase !== 'listening' || V.submitting) return;
+        const text = (V.finalText + V.interimText).trim();
+        if (text.length >= 2) {
+            V.submitting = true;
+            try { V.recog.stop(); } catch (e) {}
+            submitVoice();
+        }
+    }, SILENCE_MS);
+}
+
+async function submitVoice() {
+    const text = (V.finalText + V.interimText).trim();
+    if (!text) return;
+
+    V.submitting = true;
+    V.finalText = '';
+    V.interimText = '';
+    setCaption('');
+    V.bubble = null;
+    V.aiFull = '';
+    V.ttsBuffer = '';
+
+    addChatMessage('user', text);
+    state.dialogHistory.push({ role: 'user', content: text });
+    updateVoiceStatus('thinking');
+
+    try {
+        await streamAI(text);
+    } catch (e) {
+        addChatMessage('system', '⚠️ ' + (e.message || 'AI 连接失败'));
+    }
+
+    if (V.aiFull.trim()) {
+        state.dialogHistory.push({ role: 'assistant', content: V.aiFull.trim() });
+    }
+    scheduleErrorAnalysis(text);
+    flushTTS();
+    await waitTTSDone();
+    V.submitting = false;
+    if (V.active) listen();
+}
+
+async function streamAI(text) {
+    const resp = await fetch('/api/speaking/chat_stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            scenario: state.dialogMode,
+            history: state.dialogHistory.slice(0, -1),
+            message: text
+        })
+    });
+    if (!resp.ok || !resp.body) throw new Error('AI 服务异常（' + resp.status + '）');
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+
+        let idx;
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const evt = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            if (!evt.startsWith('data:')) continue;
+            const payload = evt.slice(5).trim();
+            if (payload === '[DONE]') return;
+            let obj;
+            try { obj = JSON.parse(payload); } catch (e) { continue; }
+            if (obj.error) throw new Error(obj.error);
+            if (obj.delta) {
+                V.aiFull += obj.delta;
+                updateAIBubble(V.aiFull);
+                feedTTS(obj.delta);
+            }
+        }
+    }
+}
+
+function ensureAIBubble() {
+    if (V.bubble) return V.bubble;
+    const chatArea = document.getElementById('chatArea');
+    const div = document.createElement('div');
+    div.className = 'flex gap-2';
+    div.innerHTML = `<div class="w-8 h-8 rounded-full bg-purple-200 flex items-center justify-center text-sm flex-shrink-0">🤖</div>
+        <div class="bg-white border rounded-lg rounded-tl-none p-3 max-w-[75%] text-gray-700 text-sm"></div>`;
+    chatArea.appendChild(div);
+    V.bubble = div.querySelector('div:last-child');
+    return V.bubble;
+}
+
+function updateAIBubble(text) {
+    const b = ensureAIBubble();
+    b.textContent = text;
+    const area = document.getElementById('chatArea');
+    area.scrollTop = area.scrollHeight;
+}
+
+function feedTTS(delta) {
+    V.ttsBuffer += delta;
+    let m;
+    // 按句末标点切出完整句子，边生成边朗读
+    while ((m = V.ttsBuffer.match(/^([\s\S]*?[.!?。！？])(\s|$)/))) {
+        const sentence = m[1].trim();
+        V.ttsBuffer = V.ttsBuffer.slice(m[0].length);
+        if (sentence) { V.ttsQueue.push(sentence); pumpTTS(); }
+    }
+}
+
+function flushTTS() {
+    const rest = V.ttsBuffer.trim();
+    V.ttsBuffer = '';
+    if (rest) { V.ttsQueue.push(rest); pumpTTS(); }
+}
+
+function pumpTTS() {
+    if (!V.active || V.ttsBusy || !V.ttsQueue.length) return;
+    const sentence = V.ttsQueue.shift();
+    V.ttsBusy = true;
+    updateVoiceStatus('speaking');
+
+    // 优先神经网络语音；失败时回退系统语音，保证对话不中断
+    playTTS(sentence, LANG_CODE, {
+        onEnd: () => { V.ttsBusy = false; pumpTTS(); },
+        onError: () => {
+            try {
+                const u = new SpeechSynthesisUtterance(sentence);
+                u.lang = LANG_CODE;
+                u.rate = 0.95;
+                u.onend = () => { V.ttsBusy = false; pumpTTS(); };
+                u.onerror = () => { V.ttsBusy = false; pumpTTS(); };
+                window.speechSynthesis.speak(u);
+            } catch (e) {
+                V.ttsBusy = false;
+                pumpTTS();
+            }
+        }
+    });
+}
+
+function stopTTS() {
+    V.ttsQueue = [];
+    V.ttsBuffer = '';
+    V.ttsBusy = false;
+    try {
+        if (window.__ttsAudio) {
+            window.__ttsAudio.pause();
+            window.__ttsAudio = null;
+        }
+    } catch (e) {}
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+}
+
+function waitTTSDone() {
+    return new Promise((resolve) => {
+        const check = () => {
+            if (!V.ttsBusy && V.ttsQueue.length === 0) resolve();
+            else setTimeout(check, 200);
+        };
+        check();
+    });
+}
+
+function addTyping() {
+    const chatArea = document.getElementById('chatArea');
+    const div = document.createElement('div');
+    div.id = 'typingRow';
+    div.className = 'flex gap-2';
+    div.innerHTML = `
+        <div class="w-8 h-8 rounded-full bg-purple-200 flex items-center justify-center text-sm">🤖</div>
+        <div class="bg-white border rounded-lg rounded-tl-none p-3 text-gray-400 text-sm">正在思考…</div>`;
+    chatArea.appendChild(div);
+    chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function removeTyping() {
+    const el = document.getElementById('typingRow');
+    if (el) el.remove();
+}
+
+let errorAnalysisInFlight = false;
+
+function scheduleErrorAnalysis(text) {
+    if (!text || text.trim().length < 6) return;
+    // 等 AI 回复播报开始后再解析，避免和对话请求争抢模型
+    setTimeout(() => analyzeSpeakingErrors(text), 3000);
+}
+
+async function analyzeSpeakingErrors(text) {
+    if (errorAnalysisInFlight) return;
+    errorAnalysisInFlight = true;
+    try {
+        const resp = await fetch('/api/speaking/analyze_errors', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text })
+        });
+        const d = await resp.json();
+        if (d.success && d.errors && d.errors.length) {
+            const hint = document.getElementById('speakingErrorHint');
+            if (hint) {
+                hint.textContent = `已记录 ${d.errors.length} 个口语错误，可在学习周报查看`;
+                hint.classList.remove('hidden');
+                clearTimeout(window.__speakingErrTimer);
+                window.__speakingErrTimer = setTimeout(() => hint.classList.add('hidden'), 6000);
+            }
+        }
+    } catch (e) {
+        // 静默失败，不影响对话
+    } finally {
+        errorAnalysisInFlight = false;
+    }
+}
+
+async function sendDialog() {
+    const input = document.getElementById('dialogText');
+    const text = input.value.trim();
+    if (!text || !state.dialogMode) return;
+
+    addChatMessage('user', text);
+    input.value = '';
+    state.dialogHistory.push({ role: 'user', content: text });
+
+    // 优先走本地 AI
+    if (aiReady) {
+        addTyping();
+        try {
+            const resp = await fetch('/api/speaking/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scenario: state.dialogMode,
+                    history: state.dialogHistory.slice(0, -1),
+                    message: text
+                })
+            });
+            const d = await resp.json();
+            removeTyping();
+            if (d.success && d.reply) {
+                addChatMessage('system', d.reply);
+                state.dialogHistory.push({ role: 'assistant', content: d.reply });
+                speak(d.reply);
+                scheduleErrorAnalysis(text);
+                return;
+            }
+            addChatMessage('system', '⚠️ ' + (d.error || 'AI 暂时不可用') + '（已切换为规则对话）');
+        } catch (e) {
+            removeTyping();
+            addChatMessage('system', '⚠️ 连接 AI 失败（已切换为规则对话）');
+        }
+    }
+
+    // 规则对话回退
+    const sceneData = ACTIVE_DIALOGS[state.dialogMode] || null;
+    if (!sceneData) return;
+    let reply = sceneData.default;
+    const lowerText = text.toLowerCase();
+    for (const pattern of sceneData.responses) {
+        if (pattern.keywords.some(k => lowerText.includes(k))) {
+            reply = pattern.reply;
+            break;
+        }
+    }
+    setTimeout(() => {
+        addChatMessage('system', reply);
+        if (!aiReady && confirm('🔊 要听一下系统的回复发音吗？')) {
+            speak(reply);
+        }
+    }, 400 + Math.random() * 400);
+}
+
+// ==================== 初始化 ====================
+document.addEventListener('DOMContentLoaded', function() {
+    checkBrowserSupport();
+    setDifficulty('easy');
+    checkAIStatus();
+});
+</script>
+{% endblock %}

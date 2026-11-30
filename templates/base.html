@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ app_name_cn }}{% endblock %} - {{ exam_info.name }}</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#667eea" id="themeColorMeta">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="{{ app_name }}">
+    <link rel="apple-touch-icon" href="/static/icons/icon.svg">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+    
+    <!-- Tailwind CSS（本地打包，离线可用） -->
+    <script src="/static/vendor/tailwind.min.js"></script>
+    
+    <!-- Chart.js（本地打包） -->
+    <script src="/static/vendor/chart.umd.min.js"></script>
+    
+    <style>
+        * { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif; }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 1rem;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+        
+        .nav-item {
+            transition: all 0.3s ease;
+            border-left: 3px solid transparent;
+        }
+        .nav-item:hover {
+            background: rgba(102, 126, 234, 0.1);
+            border-left-color: #667eea;
+        }
+        .nav-item.active {
+            background: linear-gradient(90deg, rgba(102, 126, 234, 0.2), transparent);
+            border-left-color: #667eea;
+            font-weight: 600;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.5);
+        }
+        
+        .btn-secondary {
+            background: #f3f4f6;
+            color: #374151;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        .btn-secondary:hover {
+            background: #e5e7eb;
+        }
+        
+        .stat-card {
+            background: white;
+            border-radius: 1rem;
+            padding: 1.5rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+            transition: transform 0.3s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-4px);
+        }
+        
+        /* 单词卡片翻转效果 */
+        .flashcard {
+            perspective: 1000px;
+            height: 320px;
+            cursor: pointer;
+        }
+        .flashcard-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        .flashcard.flipped .flashcard-inner {
+            transform: rotateY(180deg);
+        }
+        .flashcard-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+        .flashcard-front {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .flashcard-back {
+            background: white;
+            color: #1f2937;
+            transform: rotateY(180deg);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+        }
+        
+        /* 进度条 */
+        .progress-bar {
+            height: 8px;
+            background: #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+        
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #c4c4c4; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+        
+        /* 发音按钮 */
+        .speak-btn {
+            background: #10b981;
+            color: white;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+        }
+        .speak-btn:hover { background: #059669; transform: scale(1.1); }
+        
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.4s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        /* ==================== 深色模式 ==================== */
+        html.dark body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+        }
+        html.dark aside {
+            background: rgba(15, 23, 42, 0.97) !important;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+        }
+        html.dark .card,
+        html.dark .stat-card {
+            background: rgba(30, 41, 59, 0.95);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+        html.dark .bg-white { background-color: #1e293b !important; }
+        html.dark .bg-gray-50 { background-color: #243244 !important; }
+        html.dark .bg-gray-100 { background-color: #334155 !important; }
+        html.dark .bg-white\/95 { background-color: rgba(15, 23, 42, 0.97) !important; }
+        html.dark [class*="text-gray-8"],
+        html.dark [class*="text-gray-7"] { color: #e2e8f0 !important; }
+        html.dark [class*="text-gray-6"],
+        html.dark [class*="text-gray-5"] { color: #94a3b8 !important; }
+        html.dark [class*="text-gray-4"] { color: #64748b !important; }
+        html.dark [class*="border-gray"] { border-color: #334155 !important; }
+        html.dark .border { border-color: #334155; }
+        html.dark input,
+        html.dark textarea,
+        html.dark select {
+            background-color: #1e293b !important;
+            color: #e2e8f0 !important;
+            border-color: #475569 !important;
+        }
+        html.dark input::placeholder,
+        html.dark textarea::placeholder { color: #64748b !important; }
+        html.dark .btn-secondary {
+            background: #334155;
+            color: #e2e8f0;
+        }
+        html.dark .btn-secondary:hover { background: #475569; }
+        html.dark .nav-item:hover { background: rgba(102, 126, 234, 0.18); }
+        html.dark .progress-bar { background: #334155; }
+        html.dark .flashcard-back { background: #1e293b; color: #e2e8f0; }
+        html.dark ::-webkit-scrollbar-track { background: #1e293b; }
+        html.dark ::-webkit-scrollbar-thumb { background: #475569; }
+        html.dark .bg-indigo-50 { background-color: #26314d !important; }
+        html.dark .bg-green-50 { background-color: #17352c !important; }
+        html.dark .bg-yellow-50 { background-color: #3a3018 !important; }
+        html.dark .bg-red-50 { background-color: #3a1f22 !important; }
+        html.dark .bg-orange-50 { background-color: #3a2a1a !important; }
+        html.dark .bg-blue-50 { background-color: #1b2d45 !important; }
+        html.dark .bg-purple-50 { background-color: #2c2444 !important; }
+        html.dark .bg-rose-50 { background-color: #3a1f2a !important; }
+        html.dark .bg-amber-50 { background-color: #3a3018 !important; }
+        html.dark .bg-teal-50 { background-color: #173535 !important; }
+        html.dark .bg-pink-50 { background-color: #3a1f2a !important; }
+        html.dark .prose { color: #cbd5e1; }
+        html.dark .fade-in { color: inherit; }
+
+        /* 主题切换按钮 */
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            width: 100%;
+            padding: 0.6rem;
+            border-radius: 0.5rem;
+            background: #f3f4f6;
+            color: #374151;
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all 0.25s;
+        }
+        html.dark .theme-toggle { background: #334155; color: #e2e8f0; }
+        .theme-toggle:hover { transform: translateY(-1px); }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="text-gray-800">
+
+<div class="flex min-h-screen">
+    <!-- 侧边栏 -->
+    <aside class="relative w-64 bg-white/95 backdrop-blur-sm shadow-xl flex-shrink-0">
+        <div class="p-6 border-b border-gray-100">
+            <h1 class="text-xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
+                📚 {{ app_name_cn }}
+            </h1>
+            <p class="text-xs text-gray-500 mt-1">{{ app_name }} · {{ lang_info.native }}</p>
+        </div>
+
+        <!-- 学习语言切换 -->
+        <div class="px-3 mt-4">
+            <div class="flex gap-2">
+                {% for code, info in all_languages.items() %}
+                <button onclick="switchLanguage('{{ code }}')"
+                        class="flex-1 py-2 rounded-lg text-sm font-semibold transition
+                               {% if language == code %}bg-indigo-600 text-white shadow{% else %}bg-gray-100 text-gray-600 hover:bg-gray-200{% endif %}">
+                    {{ info.native }}
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- 当前级别 -->
+        <div class="p-4 mx-3 mt-4 rounded-lg text-white text-center text-sm font-semibold"
+             style="background: linear-gradient(135deg, {{ exam_info.color or '#667eea' }}, #764ba2);">
+            🎯 {{ exam_info.name }}
+            <div class="mt-2 text-xs opacity-90">
+                掌握 {{ stats.mastered }} / {{ stats.total }} ({{ stats.progress }}%)
+            </div>
+            <div class="progress-bar mt-2">
+                <div class="progress-fill" style="width: {{ stats.progress }}%"></div>
+            </div>
+        </div>
+        
+        <!-- 导航 -->
+        <nav class="mt-4 pb-56">
+            <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %} block px-6 py-3 text-sm">
+                📊 仪表盘
+            </a>
+            <a href="{{ url_for('vocabulary') }}" class="nav-item {% if request.endpoint == 'vocabulary' %}active{% endif %} block px-6 py-3 text-sm">
+                📚 背单词
+                {% if stats.due_today > 0 %}
+                <span class="float-right bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">{{ stats.due_today }}</span>
+                {% endif %}
+            </a>
+            <a href="{{ url_for('leeches') }}" class="nav-item {% if request.endpoint == 'leeches' %}active{% endif %} block px-6 py-3 text-sm">
+                🧱 顽固词
+            </a>
+            <a href="{{ url_for('listening') }}" class="nav-item {% if request.endpoint == 'listening' %}active{% endif %} block px-6 py-3 text-sm">
+                🎧 听力练习
+            </a>
+            <a href="{{ url_for('reading') }}" class="nav-item {% if request.endpoint == 'reading' %}active{% endif %} block px-6 py-3 text-sm">
+                📖 阅读理解
+            </a>
+            <a href="{{ url_for('writing') }}" class="nav-item {% if request.endpoint == 'writing' %}active{% endif %} block px-6 py-3 text-sm">
+                ✍️ 写作训练
+            </a>
+            <a href="{{ url_for('speaking') }}" class="nav-item {% if request.endpoint == 'speaking' %}active{% endif %} block px-6 py-3 text-sm">
+                🗣️ 口语训练
+            </a>
+            <a href="{{ url_for('dialogue') }}" class="nav-item {% if request.endpoint == 'dialogue' %}active{% endif %} block px-6 py-3 text-sm">
+                💬 场景对话
+            </a>
+            <a href="{{ url_for('review') }}" class="nav-item {% if request.endpoint == 'review' %}active{% endif %} block px-6 py-3 text-sm">
+                📕 错题本
+            </a>
+            <a href="{{ url_for('dictionary') }}" class="nav-item {% if request.endpoint == 'dictionary' %}active{% endif %} block px-6 py-3 text-sm">
+                🔍 词典工具
+            </a>
+            <a href="{{ url_for('report') }}" class="nav-item {% if request.endpoint == 'report' %}active{% endif %} block px-6 py-3 text-sm">
+                📈 学习周报
+            </a>
+            <a href="{{ url_for('exam') }}" class="nav-item {% if request.endpoint == 'exam' %}active{% endif %} block px-6 py-3 text-sm">
+                🎯 模拟考试
+            </a>
+            <div class="border-t border-gray-100 my-3"></div>
+            <a href="{{ url_for('settings') }}" class="nav-item {% if request.endpoint == 'settings' %}active{% endif %} block px-6 py-3 text-sm">
+                ⚙️ 设置
+            </a>
+        </nav>
+        
+        <!-- 底部工具区 -->
+        <div class="absolute bottom-4 left-0 right-0 px-6 space-y-2">
+            <div class="bg-gradient-to-r from-orange-100 to-yellow-100 rounded-lg p-3 text-center">
+                <div class="text-2xl">🔥</div>
+                <div class="text-sm font-bold text-orange-600">{{ streak }} 天连续打卡</div>
+            </div>
+
+            <button onclick="toggleTheme()" class="theme-toggle" id="themeToggleBtn">
+                <span id="themeIcon">🌙</span>
+                <span id="themeLabel">深色模式</span>
+            </button>
+
+            <button onclick="installPWA()" class="theme-toggle hidden" id="installBtn">
+                <span>📲</span>
+                <span>安装到桌面</span>
+            </button>
+        </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 p-8 overflow-auto">
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+<!-- 发音功能 - edge-tts 神经网络语音（失败时回退系统语音） -->
+<script>
+window.__ttsAudio = null;
+
+// 系统语音兜底
+function fallbackSpeak(text, lang) {
+    if (!('speechSynthesis' in window)) return;
+    try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang;
+        u.rate = 0.9;
+        window.speechSynthesis.speak(u);
+    } catch (e) {}
+}
+
+/**
+ * 播放高质量语音
+ * @param {string} text
+ * @param {string} lang  en-US / ja-JP 等
+ * @param {object} opts  { onEnd, onError, forceFallback }
+ */
+function playTTS(text, lang, opts) {
+    opts = opts || {};
+    lang = lang || '{{ lang_code }}';
+
+    if (opts.forceFallback) {
+        fallbackSpeak(text, lang);
+        if (opts.onEnd) opts.onEnd();
+        return null;
+    }
+
+    try {
+        if (window.__ttsAudio) {
+            try { window.__ttsAudio.pause(); } catch (e) {}
+            window.__ttsAudio = null;
+        }
+        const url = '/api/tts?text=' + encodeURIComponent(text) +
+                    '&lang=' + encodeURIComponent(lang);
+        const audio = new Audio(url);
+        window.__ttsAudio = audio;
+
+        let settled = false;
+        const onFail = () => {
+            if (settled) return;
+            settled = true;
+            if (opts.onError) opts.onError();
+            else fallbackSpeak(text, lang);
+        };
+
+        audio.onended = () => {
+            if (settled) return;
+            settled = true;
+            if (window.__ttsAudio === audio) window.__ttsAudio = null;
+            if (opts.onEnd) opts.onEnd();
+        };
+        audio.onerror = onFail;
+
+        const p = audio.play();
+        if (p && p.catch) p.catch(onFail);
+        return audio;
+    } catch (e) {
+        if (opts.onError) opts.onError();
+        else fallbackSpeak(text, lang);
+        return null;
+    }
+}
+
+function speak(text, lang) {
+    lang = lang || '{{ lang_code }}';
+    return playTTS(text, lang);
+}
+
+// 切换学习语言（英语 / 日语）
+function switchLanguage(code) {
+    fetch(`/api/switch_language/${code}`, { method: 'POST' })
+        .then(r => r.json())
+        .then(d => {
+            if (d.success) {
+                location.reload();
+            } else {
+                alert('切换失败：' + (d.error || '未知错误'));
+            }
+        })
+        .catch(() => alert('切换失败，请稍后重试'));
+}
+</script>
+
+<!-- AI 讲解弹窗 -->
+<div id="aiExplainModal" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4"
+     onclick="closeAIExplain()">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[80vh] overflow-y-auto p-6"
+         onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between mb-4">
+            <h3 id="aiExplainTitle" class="text-lg font-bold text-gray-800">AI 讲解</h3>
+            <button onclick="closeAIExplain()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+        </div>
+        <div id="aiExplainBody" class="text-sm text-gray-700 space-y-3"></div>
+    </div>
+</div>
+
+<script>
+function escapeAIHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function closeAIExplain() {
+    const modal = document.getElementById('aiExplainModal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+}
+
+function renderAIExplain(data) {
+    const body = document.getElementById('aiExplainBody');
+    const parts = [];
+    if (data.summary) {
+        parts.push(`<p class="font-semibold text-gray-800 leading-relaxed">${escapeAIHtml(data.summary)}</p>`);
+    }
+    if (data.why) {
+        parts.push(`<div><p class="text-xs text-gray-400 mb-1">为什么错</p>
+            <p class="leading-relaxed">${escapeAIHtml(data.why)}</p></div>`);
+    }
+    if (data.memory_tip) {
+        parts.push(`<div class="bg-amber-50 rounded-lg p-3">
+            <p class="text-xs text-amber-600 mb-1">记忆技巧</p>
+            <p class="leading-relaxed">${escapeAIHtml(data.memory_tip)}</p></div>`);
+    }
+    if (Array.isArray(data.examples) && data.examples.length) {
+        parts.push(`<div><p class="text-xs text-gray-400 mb-1">例句</p>
+            <div class="space-y-2">${data.examples.map(e =>
+                `<div class="bg-gray-50 rounded-lg p-3">
+                    <p>${escapeAIHtml(e.sentence)}</p>
+                    ${e.translation ? `<p class="text-xs text-gray-500 mt-1">${escapeAIHtml(e.translation)}</p>` : ''}
+                </div>`).join('')}</div></div>`);
+    }
+    if (Array.isArray(data.confusions) && data.confusions.length) {
+        parts.push(`<div><p class="text-xs text-gray-400 mb-1">易混点</p>
+            <div class="space-y-2">${data.confusions.map(c =>
+                `<p><span class="font-medium text-indigo-600">${escapeAIHtml(c.word)}</span>：${escapeAIHtml(c.difference)}</p>`
+            ).join('')}</div></div>`);
+    }
+    body.innerHTML = parts.join('') || '<p class="text-gray-400">暂无讲解内容</p>';
+}
+
+function showAIExplain(payload) {
+    const modal = document.getElementById('aiExplainModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    document.getElementById('aiExplainTitle').textContent = payload.title || 'AI 讲解';
+    const body = document.getElementById('aiExplainBody');
+    body.innerHTML = '<p class="text-gray-400">AI 正在生成讲解，首次约需 5-15 秒…</p>';
+
+    fetch('/api/ai/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) {
+                body.innerHTML = `<p class="text-red-500">${escapeAIHtml(d.error || '生成失败')}</p>`;
+                return;
+            }
+            renderAIExplain(d.explanation || {});
+        })
+        .catch(() => {
+            body.innerHTML = '<p class="text-red-500">连接 AI 失败，请确认本地模型已启动</p>';
+        });
+}
+</script>
+
+{% block extra_js %}{% endblock %}
+
+<!-- 主题 / PWA -->
+<script>
+// ---------- 深色模式 ----------
+function applyTheme(theme) {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const icon = document.getElementById('themeIcon');
+    const label = document.getElementById('themeLabel');
+    if (icon) icon.textContent = isDark ? '☀️' : '🌙';
+    if (label) label.textContent = isDark ? '浅色模式' : '深色模式';
+    const meta = document.getElementById('themeColorMeta');
+    if (meta) meta.setAttribute('content', isDark ? '#16213e' : '#667eea');
+}
+
+function toggleTheme() {
+    const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+    localStorage.setItem('theme', next);
+    applyTheme(next);
+}
+
+(function initTheme() {
+    const saved = localStorage.getItem('theme');
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+})();
+
+// ---------- PWA 安装 ----------
+let deferredPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById('installBtn');
+    if (btn) btn.classList.remove('hidden');
+});
+
+function installPWA() {
+    if (!deferredPrompt) {
+        alert('当前浏览器暂不支持一键安装。\n\n您可以：\n• Chrome/Edge 地址栏右侧点击安装图标\n• iOS Safari：分享 → 添加到主屏幕');
+        return;
+    }
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(choice => {
+        if (choice.outcome === 'accepted') {
+            const btn = document.getElementById('installBtn');
+            if (btn) btn.classList.add('hidden');
+        }
+        deferredPrompt = null;
+    });
+}
+
+window.addEventListener('appinstalled', () => {
+    const btn = document.getElementById('installBtn');
+    if (btn) btn.classList.add('hidden');
+});
+
+// ---------- 注册 Service Worker ----------
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
+            .then(reg => console.log('[PWA] Service Worker 已注册:', reg.scope))
+            .catch(err => console.warn('[PWA] Service Worker 注册失败:', err));
+    });
+}
+</script>
+</body>
+</html>

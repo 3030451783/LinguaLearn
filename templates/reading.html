@@ -1,0 +1,502 @@
+{% extends "base.html" %}
+{% block title %}阅读理解{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">📖 阅读理解</h2>
+    <p class="text-white/80 mt-2">题材分类 · 精读标注 · 速度统计</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <!-- 文章列表 -->
+    <div class="space-y-4">
+        <div class="card p-5">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="font-bold text-gray-800">📚 文章库</h3>
+                <span class="text-xs text-gray-400" id="passageCount"></span>
+            </div>
+
+            <button type="button" onclick="generateAIContent()" id="aiGenBtn"
+                    class="w-full mb-2 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition">
+                ✨ AI 生成一篇（当前等级）
+            </button>
+            <p id="aiGenMsg" class="hidden text-xs text-gray-500 mb-2"></p>
+            <p id="aiReadingStats" class="text-[11px] text-gray-400 mb-2">AI 内容统计加载中…</p>
+
+            <input id="passageSearch" type="text" placeholder="搜索标题…"
+                   class="w-full border rounded-lg px-3 py-1.5 text-sm mb-2"
+                   oninput="renderPassageList()">
+
+            <!-- 题材筛选 -->
+            <div class="flex flex-wrap gap-2 mb-3" id="categoryFilter">
+                <button onclick="filterCategory('全部')" class="cat-btn badge bg-indigo-500 text-white">全部</button>
+            </div>
+
+            <div id="passageList" class="space-y-2 max-h-[420px] overflow-y-auto">
+                <p class="text-sm text-gray-400 text-center py-6">加载中...</p>
+            </div>
+        </div>
+
+        <div class="card p-5">
+            <h3 class="font-bold text-gray-800 mb-3">📊 阅读统计</h3>
+            <div class="grid grid-cols-2 gap-2 text-center">
+                <div class="bg-green-50 rounded p-3">
+                    <p class="text-xl font-bold text-green-600" id="rsTotal">0</p>
+                    <p class="text-xs text-gray-500">完成篇数</p>
+                </div>
+                <div class="bg-blue-50 rounded p-3">
+                    <p class="text-xl font-bold text-blue-600" id="rsWords">0</p>
+                    <p class="text-xs text-gray-500">总{{ '字数' if language == 'ja' else '词数' }}</p>
+                </div>
+                <div class="bg-purple-50 rounded p-3">
+                    <p class="text-xl font-bold text-purple-600" id="rsSpeed">0</p>
+                    <p class="text-xs text-gray-500">{{ '字' if language == 'ja' else '词' }}/分钟</p>
+                </div>
+                <div class="bg-orange-50 rounded p-3">
+                    <p class="text-xl font-bold text-orange-600" id="rsAcc">0%</p>
+                    <p class="text-xs text-gray-500">正确率</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 阅读区 -->
+    <div class="card p-6 lg:col-span-3">
+        <div id="readingPlaceholder" class="text-center py-16 text-gray-400">
+            <div class="text-6xl mb-4">📖</div>
+            <p class="text-lg">从左侧选择一篇文章开始阅读</p>
+            <p class="text-sm mt-2">点击生词可查释义 · 支持计时与答题</p>
+        </div>
+
+        <div id="readingArea" class="hidden">
+            <div class="flex items-center justify-between mb-4 pb-4 border-b">
+                <div>
+                    <h3 id="passageTitle" class="text-xl font-bold text-gray-800"></h3>
+                    <p id="passageMeta" class="text-xs text-gray-500 mt-1"></p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="startTimer()" class="btn-primary text-sm">⏱️ 开始计时</button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 mb-4">
+                <button id="fbUp" onclick="sendFeedback(1)" class="hidden px-2 py-1 rounded text-xs border bg-white text-gray-600">👍 有用</button>
+                <button id="fbDown" onclick="sendFeedback(-1)" class="hidden px-2 py-1 rounded text-xs border bg-white text-gray-600">👎 没用</button>
+                <button id="fbFav" onclick="toggleFavorite()" class="hidden px-2 py-1 rounded text-xs border bg-white text-gray-600">⭐ 收藏</button>
+                <button onclick="generateAIContent()" class="px-2 py-1 rounded text-xs border bg-indigo-50 text-indigo-700">🔄 换一篇</button>
+                <span id="fbMsg" class="text-xs text-gray-400"></span>
+            </div>
+
+            <div id="timer" class="hidden text-center text-2xl font-bold text-indigo-600 mb-4">
+                <span id="timerDisplay">00:00</span>
+            </div>
+
+            <div id="passageContent" class="leading-relaxed text-gray-700 space-y-4 text-base"></div>
+
+            <div id="vocabList" class="mt-6 pt-6 border-t hidden">
+                <h4 class="font-bold text-gray-800 mb-3">📝 本文重点词</h4>
+                <div id="vocabItems" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div id="questions" class="mt-6 pt-6 border-t hidden">
+                <h4 class="font-bold text-gray-800 mb-3">❓ 阅读理解题</h4>
+                <div id="questionList" class="space-y-4"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const IS_JA = {{ 'true' if language == 'ja' else 'false' }};
+const UNIT = IS_JA ? '字' : '词';
+
+function countUnits(text) {
+    const t = (text || '').trim();
+    if (!t) return 0;
+    if (IS_JA) return t.replace(/[\s、。，．！？!?「」『』（）()・…~～]/g, '').length;
+    return t.split(/\s+/).filter(Boolean).length;
+}
+
+let allPassages = [];
+let currentPassage = null;
+let currentCategory = '全部';
+let timerInterval = null;
+let seconds = 0;
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// ---------- 加载列表 ----------
+function loadPassageList() {
+    return Promise.all([
+        fetch('/api/reading/passages').then(r => r.json()).catch(() => ({ items: [] })),
+        fetch('/api/ai/content/list?kind=reading').then(r => r.json()).catch(() => ({ items: [] })),
+    ])
+        .then(([fixed, ai]) => {
+            const aiItems = (ai.items || []).map(p => ({
+                ...p, ai: true, category: p.category || 'AI 生成',
+            }));
+            allPassages = (fixed.items || []).concat(aiItems);
+            renderCategoryFilter();
+            renderPassageList();
+        })
+        .catch(() => {
+            document.getElementById('passageList').innerHTML =
+                '<p class="text-sm text-red-400 text-center py-6">加载失败</p>';
+        });
+}
+
+// ---------- AI 使用统计 ----------
+function loadAIContentStats() {
+    fetch('/api/ai/content/stats')
+        .then(r => r.json())
+        .then(d => {
+            const s = (d.stats || {}).reading || {};
+            const el = document.getElementById('aiReadingStats');
+            if (!s.generated) {
+                el.textContent = 'AI 内容：尚未生成阅读材料';
+                return;
+            }
+            const rec = s.recommendation
+                ? ` · 建议${s.recommendation.mode === 'harder' ? '提高' : '降低'}难度`
+                : '';
+            el.textContent = `AI 内容：已生成 ${s.generated} 篇 · 已练 ${s.practiced} 次 · 平均正确率 ${s.accuracy}%${rec}`;
+        })
+        .catch(() => {});
+}
+
+// ---------- AI 生成 ----------
+function generateAIContent() {
+    const btn = document.getElementById('aiGenBtn');
+    const msg = document.getElementById('aiGenMsg');
+    btn.disabled = true;
+    btn.textContent = 'AI 正在生成，约需 10-30 秒…';
+    msg.className = 'text-xs text-gray-500 mb-2';
+    msg.textContent = '正在按当前等级生成阅读材料…';
+    msg.classList.remove('hidden');
+
+    fetch('/api/ai/content/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'reading' })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '生成失败');
+            msg.className = 'text-xs text-green-600 mb-2';
+            msg.textContent = '已生成：' + d.item.title
+                + (d.item.adaptation ? ' · ' + d.item.adaptation.label : '');
+            loadAIContentStats();
+            return loadPassageList().then(() => openPassageItem(d.item.id));
+        })
+        .catch(err => {
+            msg.className = 'text-xs text-red-500 mb-2';
+            msg.textContent = (err.message || '生成失败') + '，仍可选择现有文章';
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.textContent = '✨ AI 生成一篇（当前等级）';
+        });
+}
+
+function renderCategoryFilter() {
+    const cats = ['全部', ...new Set(allPassages.map(p => p.category))];
+    document.getElementById('categoryFilter').innerHTML = cats.map(c => `
+        <button onclick="filterCategory('${c}')"
+                class="cat-btn badge ${c === currentCategory ? 'bg-indigo-500 text-white' : 'bg-gray-100 text-gray-600'}">${c}</button>
+    `).join('');
+}
+
+function filterCategory(cat) {
+    currentCategory = cat;
+    renderCategoryFilter();
+    renderPassageList();
+}
+
+function renderPassageList() {
+    const kw = (document.getElementById('passageSearch').value || '').trim().toLowerCase();
+    let list = currentCategory === '全部'
+        ? allPassages
+        : allPassages.filter(p => p.category === currentCategory);
+    if (kw) list = list.filter(p => (p.title + ' ' + p.level).toLowerCase().includes(kw));
+
+    document.getElementById('passageCount').textContent = `${list.length} / ${allPassages.length}`;
+
+    document.getElementById('passageList').innerHTML = list.map(p => `
+        <div class="border rounded-lg p-3 hover:bg-indigo-50 cursor-pointer transition"
+             onclick="openPassageItem('${p.id}')">
+            <div class="flex items-start justify-between gap-2">
+                <p class="font-medium text-sm text-gray-800 leading-snug">
+                    ${p.favorite ? '<span class="text-yellow-500">⭐</span> ' : ''}${escapeHtml(p.title)}
+                </p>
+                <span class="badge ${p.ai ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'} flex-shrink-0">
+                    ${p.ai ? 'AI' : escapeHtml(p.category)}
+                </span>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">${p.word_count} ${UNIT} · ${p.question_count} 题 · ${escapeHtml(p.level)}${p.practice_count ? ' · 已练 ' + p.practice_count + ' 次' : ''}</p>
+        </div>
+    `).join('') || '<p class="text-sm text-gray-400 text-center py-6">没有匹配的文章</p>';
+}
+
+// ---------- 加载文章 ----------
+function openPassageItem(pid) {
+    const isAI = String(pid).startsWith('ai:');
+    const url = isAI
+        ? `/api/ai/content/${encodeURIComponent(String(pid).slice(3))}`
+        : `/api/reading/passage/${encodeURIComponent(pid)}`;
+
+    fetch(url)
+        .then(r => r.json())
+        .then(p => {
+            if (p.error || p.success === false) throw new Error(p.error || '加载失败');
+            openPassage(p);
+        })
+        .catch(() => {
+            alert('文章加载失败，请重试');
+        });
+}
+
+function openPassage(p) {
+            currentPassage = p;
+            window._readStart = Date.now();
+            window._readCorrect = 0;
+            window._readAnswered = 0;
+            window._readSaved = false;
+            window._readSelections = {};
+
+            document.getElementById('readingPlaceholder').classList.add('hidden');
+            document.getElementById('readingArea').classList.remove('hidden');
+
+            document.getElementById('passageTitle').textContent = p.title;
+            document.getElementById('passageMeta').textContent =
+                `${p.category} · ${countUnits(p.content)} ${UNIT} · ${p.questions.length} 题 · ${p.level}`;
+            updateFeedbackBar(p);
+
+            renderContent(p.content);
+            renderQuestions(p.questions);
+
+            // 重置计时
+            if (timerInterval) clearInterval(timerInterval);
+            seconds = 0;
+            document.getElementById('timerDisplay').textContent = '00:00';
+            document.getElementById('timer').classList.remove('hidden');
+}
+
+// ---------- AI 内容反馈 / 收藏 ----------
+let fbState = { id: null, feedback: 0, favorite: 0, isAI: false };
+
+function updateFeedbackBar(p) {
+    fbState = {
+        id: p.id,
+        feedback: p.feedback || 0,
+        favorite: p.favorite || 0,
+        isAI: String(p.id || '').startsWith('ai:'),
+    };
+    document.getElementById('fbMsg').textContent = fbState.isAI
+        ? '' : '非 AI 内容，可点「换一篇」生成新文章';
+    renderFeedbackState();
+}
+
+function renderFeedbackState() {
+    const up = document.getElementById('fbUp');
+    const down = document.getElementById('fbDown');
+    const fav = document.getElementById('fbFav');
+    up.className = 'px-2 py-1 rounded text-xs border ' + (fbState.feedback === 1
+        ? 'bg-green-100 border-green-300 text-green-700' : 'bg-white text-gray-600');
+    down.className = 'px-2 py-1 rounded text-xs border ' + (fbState.feedback === -1
+        ? 'bg-red-100 border-red-300 text-red-600' : 'bg-white text-gray-600');
+    fav.className = 'px-2 py-1 rounded text-xs border ' + (fbState.favorite
+        ? 'bg-yellow-100 border-yellow-300 text-yellow-700' : 'bg-white text-gray-600');
+    fav.textContent = fbState.favorite ? '⭐ 已收藏' : '⭐ 收藏';
+    if (!fbState.isAI) {
+        [up, down, fav].forEach(el => el.classList.add('hidden'));
+    }
+}
+
+function sendFeedback(value) {
+    if (!fbState.isAI) return;
+    postFeedback({ feedback: fbState.feedback === value ? 0 : value });
+}
+
+function toggleFavorite() {
+    if (!fbState.isAI) return;
+    postFeedback({ favorite: fbState.favorite ? 0 : 1 });
+}
+
+function postFeedback(patch) {
+    fetch('/api/ai/content/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: fbState.id, ...patch })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '保存失败');
+            fbState.feedback = d.feedback;
+            fbState.favorite = d.favorite;
+            renderFeedbackState();
+            document.getElementById('fbMsg').textContent = '已保存反馈';
+            const item = allPassages.find(x => x.id === fbState.id);
+            if (item) {
+                item.feedback = d.feedback;
+                item.favorite = d.favorite;
+                renderPassageList();
+            }
+        })
+        .catch(e => {
+            document.getElementById('fbMsg').textContent = '反馈失败：' + e.message;
+        });
+}
+
+function renderContent(text) {
+    const safeText = escapeHtml(text);
+    const paragraphs = safeText.split('\n\n');
+    const vocabPool = [...new Set((safeText.match(/\b[A-Za-z]{8,}\b/g) || [])
+        .map(w => w.toLowerCase()))].slice(0, 12);
+    window._vocabWords = vocabPool;
+
+    const html = paragraphs.map(para => {
+        let p = para;
+        vocabPool.forEach(word => {
+            const re = new RegExp(`\\b(${word})\\b`, 'gi');
+            p = p.replace(re,
+                `<span class="bg-yellow-100 cursor-pointer hover:bg-yellow-200 rounded px-0.5"
+                       onclick="showWord('$1')">$1</span>`);
+        });
+        return `<p class="mb-4">${p}</p>`;
+    }).join('');
+
+    document.getElementById('passageContent').innerHTML = html;
+    if (vocabPool.length) {
+        document.getElementById('vocabList').classList.remove('hidden');
+        document.getElementById('vocabItems').innerHTML = vocabPool.map(w => `
+            <span class="badge bg-yellow-100 text-yellow-800 cursor-pointer hover:bg-yellow-200"
+                  onclick="showWord('${w}')">${w}</span>
+        `).join('');
+    } else {
+        document.getElementById('vocabList').classList.add('hidden');
+    }
+}
+
+function renderQuestions(questions) {
+    document.getElementById('questions').classList.remove('hidden');
+    document.getElementById('questionList').innerHTML = questions.map((q, idx) => `
+        <div class="bg-gray-50 rounded-lg p-4">
+            <p class="font-medium text-gray-800 mb-3">${idx + 1}. ${escapeHtml(q.q)}</p>
+            <div class="space-y-2">
+                ${q.options.map((opt, i) => `
+                    <label class="flex items-center gap-3 p-2 rounded hover:bg-white cursor-pointer transition">
+                        <input type="radio" name="q${idx}" value="${i}"
+                               onchange="checkAnswer(${idx}, ${i}, ${q.answer})">
+                        <span>${String.fromCharCode(65 + i)}. ${escapeHtml(opt)}</span>
+                    </label>
+                `).join('')}
+            </div>
+            <div id="result${idx}" class="mt-2 text-sm hidden"></div>
+        </div>
+    `).join('');
+}
+
+function checkAnswer(qIdx, selected, correct) {
+    if (window._readSelections[qIdx] !== undefined) return;
+    window._readSelections[qIdx] = selected;
+    document.querySelectorAll(`input[name="q${qIdx}"]`).forEach(el => { el.disabled = true; });
+
+    const div = document.getElementById(`result${qIdx}`);
+    div.classList.remove('hidden');
+    if (selected === correct) {
+        div.innerHTML = '<span class="text-green-600 font-bold">✅ 正确！</span>';
+        window._readCorrect = (window._readCorrect || 0) + 1;
+    } else {
+        div.innerHTML = `<span class="text-red-600 font-bold">❌ 错误，正确答案是 ${String.fromCharCode(65 + correct)}</span>`;
+    }
+
+    window._readAnswered = (window._readAnswered || 0) + 1;
+    const total = currentPassage.questions.length;
+    if (window._readAnswered >= total && !window._readSaved) {
+        window._readSaved = true;
+        const secs = Math.max(10, Math.round((Date.now() - window._readStart) / 1000));
+        const wordCount = countUnits(currentPassage.content);
+        const wrongAnswers = currentPassage.questions.map((q, idx) => {
+            const chosen = window._readSelections[idx];
+            if (chosen === undefined || chosen === q.answer) return null;
+            return {
+                question: q.q,
+                user_answer: q.options[chosen] || '',
+                correct_answer: q.options[q.answer] || '',
+                options: q.options
+            };
+        }).filter(Boolean);
+
+        fetch('/api/reading/record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                passage_id: currentPassage.id,
+                title: currentPassage.title,
+                words_read: wordCount,
+                reading_time: secs,
+                questions_total: total,
+                questions_correct: window._readCorrect || 0,
+                wrong_answers: wrongAnswers,
+                minutes: Math.max(1, Math.round(secs / 60))
+            })
+        }).then(r => r.json()).then(d => {
+            if (d.stats) {
+                document.getElementById('rsTotal').textContent = d.stats.total;
+                document.getElementById('rsWords').textContent = d.stats.words;
+                document.getElementById('rsSpeed').textContent = d.stats.speed;
+                document.getElementById('rsAcc').textContent = d.stats.accuracy + '%';
+            }
+        });
+    }
+}
+
+function showWord(word) {
+    speak(word);
+    fetch(`/api/dict/search?q=${encodeURIComponent(word)}`)
+        .then(r => r.json())
+        .then(d => {
+            if (d.results && d.results.length) {
+                const w = d.results[0];
+                alert(`${w.word} ${w.phonetic || ''}\n${w.pos || ''} ${w.meaning}`);
+            } else {
+                alert(`${word}\n\n本地词库暂未收录该词，建议根据上下文推测词义。`);
+            }
+        });
+}
+
+function startTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    seconds = 0;
+    timerInterval = setInterval(() => {
+        seconds++;
+        const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+        const s = String(seconds % 60).padStart(2, '0');
+        document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+    }, 1000);
+}
+
+// ---------- 统计 ----------
+function loadStats() {
+    fetch('/api/reading/stats')
+        .then(r => r.json())
+        .then(d => {
+            document.getElementById('rsTotal').textContent = d.total || 0;
+            document.getElementById('rsWords').textContent = d.words || 0;
+            document.getElementById('rsSpeed').textContent = d.speed || 0;
+            document.getElementById('rsAcc').textContent = (d.accuracy || 0) + '%';
+        })
+        .catch(() => {});
+}
+
+loadPassageList();
+loadStats();
+loadAIContentStats();
+</script>
+{% endblock %}

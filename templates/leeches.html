@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}顽固词{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex items-end justify-between flex-wrap gap-3">
+    <div>
+        <h2 class="text-3xl font-bold text-white drop-shadow-lg">🧱 顽固词专项</h2>
+        <p class="text-white/80 mt-2">反复遗忘的词集中处理：AI 记忆法 · 重置排期 · 暂时搁置</p>
+    </div>
+    <a href="{{ url_for('vocabulary') }}" class="btn-secondary text-sm">← 返回背单词</a>
+</div>
+
+{% if leeches %}
+<div class="card p-6">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+        <h3 class="text-lg font-bold text-gray-800">共 {{ leeches|length }} 个顽固词</h3>
+        <span class="text-xs text-gray-500">判定标准：遗忘 ≥ 2 次或答错 ≥ 3 次</span>
+    </div>
+
+    <div class="space-y-3">
+        {% for w in leeches %}
+        <div class="border rounded-lg p-4 bg-white">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <p class="text-lg font-bold text-gray-800">{{ w.word }}</p>
+                        {% if w.phonetic %}<span class="text-xs text-gray-400">{{ w.phonetic }}</span>{% endif %}
+                        <button class="speak-btn" data-word="{{ w.word }}" onclick="speak(this.dataset.word)" title="发音">🔊</button>
+                        {% if w.status == 'skipped' %}
+                        <span class="badge bg-gray-100 text-gray-500">⏸️ 已搁置</span>
+                        {% endif %}
+                    </div>
+                    <p class="text-sm text-gray-600 mt-1">
+                        {% if w.pos %}<span class="text-gray-400">{{ w.pos }}</span>{% endif %}
+                        {{ w.meaning }}
+                    </p>
+                    {% if w.example %}
+                    <p class="text-xs text-gray-500 mt-1">{{ w.example }}</p>
+                    {% endif %}
+                    <p class="text-xs text-gray-400 mt-2">
+                        遗忘 {{ w.lapses or 0 }} 次 · 答错 {{ w.wrong_count or 0 }} 次 · 复习 {{ w.review_count or 0 }} 次
+                        · 下次 {{ (w.next_review_at or w.next_review or '未安排')[:16] }}
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="explainLeech({{ w.id }})" class="btn-primary text-xs">✨ AI 记忆法</button>
+                    <button onclick="leechAction({{ w.id }}, 'reset')" class="btn-secondary text-xs">
+                        {{ '🔄 恢复学习' if w.status == 'skipped' else '🔄 重置排期' }}
+                    </button>
+                    {% if w.status != 'skipped' %}
+                    <button onclick="leechAction({{ w.id }}, 'pause')" class="btn-secondary text-xs">⏸️ 暂时搁置</button>
+                    {% endif %}
+                    <button onclick="leechAction({{ w.id }}, 'master')" class="btn-secondary text-xs">✅ 已掌握</button>
+                </div>
+            </div>
+
+            <div id="leech-ai-{{ w.id }}" class="hidden mt-3 bg-amber-50 rounded-lg p-3 text-sm"></div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% else %}
+<div class="card p-12 text-center text-gray-400">
+    <div class="text-6xl mb-4">🎉</div>
+    <p class="text-lg text-gray-600">当前没有顽固词</p>
+    <p class="text-sm mt-2">当某个词反复遗忘或答错时，会自动出现在这里</p>
+    <a href="{{ url_for('vocabulary') }}" class="btn-primary inline-block mt-5 text-sm">去背单词</a>
+</div>
+{% endif %}
+
+{% if mastered_words or mastered_q %}
+<details class="card p-6 mt-6" id="mastered">
+    <summary class="cursor-pointer text-lg font-bold text-gray-800">
+        ✅ 已掌握词 · 搜索 / 恢复复习
+    </summary>
+    <p class="text-xs text-gray-500 mt-2">
+        误标记或想重新巩固时，点「恢复复习」会回到 10 分钟学习步。
+    </p>
+    <form method="get" action="/leeches#mastered" class="flex flex-wrap gap-2 mt-3">
+        <input type="hidden" name="mastered_limit" value="{{ mastered_limit }}">
+        <input type="search" name="mastered_q" value="{{ mastered_q }}"
+               placeholder="搜索单词或释义"
+               class="flex-1 min-w-[180px] border rounded-lg px-3 py-2 text-sm">
+        <button class="btn-secondary text-xs">搜索</button>
+        {% if mastered_q %}
+        <a href="/leeches#mastered" class="text-xs text-gray-500 self-center">清除</a>
+        {% endif %}
+    </form>
+    <p class="text-xs text-gray-400 mt-2">
+        {% if mastered_q %}匹配 {{ mastered_words|length }} 个{% else %}最近 {{ mastered_words|length }} 个{% endif %}
+        {% if mastered_has_more %}（最多显示 {{ mastered_limit }} 个）{% endif %}
+    </p>
+    {% if mastered_words %}
+    <div class="space-y-2 mt-3">
+        {% for w in mastered_words %}
+        <div class="flex flex-wrap items-center justify-between gap-2 border rounded-lg p-3 bg-white">
+            <div class="min-w-0">
+                <span class="font-semibold text-gray-800">{{ w.word }}</span>
+                {% if w.phonetic %}<span class="text-xs text-gray-400">{{ w.phonetic }}</span>{% endif %}
+                <span class="text-sm text-gray-600 ml-2">{{ w.meaning }}</span>
+                <span class="text-xs text-gray-400 ml-2">熟悉度 {{ w.familiarity }}</span>
+            </div>
+            <button onclick="leechAction({{ w.id }}, 'reset')" class="btn-secondary text-xs">
+                🔄 恢复复习
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-400 mt-3">没有匹配的已掌握词。</p>
+    {% endif %}
+    {% if mastered_has_more and mastered_limit < 200 %}
+    <div class="mt-4">
+        <a href="/leeches?mastered_q={{ mastered_q|urlencode }}&mastered_limit={{ mastered_limit + 30 }}#mastered"
+           class="btn-secondary text-xs">显示更多</a>
+    </div>
+    {% endif %}
+</details>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function leechAction(wordId, action) {
+    const labels = { reset: '重置排期', pause: '暂时搁置', master: '标记掌握' };
+    if (action === 'reset' && !confirm('重置后该词会回到今天的学习队列，确定吗？')) return;
+    if (action === 'master' && !confirm('标记掌握后将不再进入复习，确定吗？')) return;
+
+    fetch('/api/leeches/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word_id: wordId })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) {
+                alert(d.error || (labels[action] + '失败'));
+                return;
+            }
+            location.reload();
+        })
+        .catch(() => alert('操作失败，请稍后重试'));
+}
+
+function explainLeech(wordId) {
+    const box = document.getElementById('leech-ai-' + wordId);
+    if (!box) return;
+    box.classList.remove('hidden');
+    box.innerHTML = '<span class="text-gray-500">AI 正在生成记忆法，首次约需 5-15 秒…</span>';
+
+    fetch('/api/ai/leech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word_id: wordId })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) {
+                box.innerHTML = `<span class="text-red-500">${escapeAIHtml(d.error || '生成失败')}</span>`;
+                return;
+            }
+            const e = d.explanation || {};
+            const example = e.example || {};
+            box.innerHTML = `
+                ${e.mnemonic ? `<p class="mb-1"><span class="font-semibold text-amber-700">记忆法：</span>${escapeAIHtml(e.mnemonic)}</p>` : ''}
+                ${e.root ? `<p class="mb-1"><span class="font-semibold text-amber-700">词根 / 拆解：</span>${escapeAIHtml(e.root)}</p>` : ''}
+                ${e.contrast ? `<p class="mb-1"><span class="font-semibold text-amber-700">易混对比：</span>${escapeAIHtml(e.contrast)}</p>` : ''}
+                ${example.sentence ? `<p class="text-gray-600 mt-1">${escapeAIHtml(example.sentence)}
+                    ${example.translation ? `<span class="block text-xs text-gray-500 mt-0.5">${escapeAIHtml(example.translation)}</span>` : ''}</p>` : ''}
+                <p class="text-[11px] text-gray-400 mt-2">${d.cached ? '来自缓存' : '刚刚生成'}${d.model ? ' · ' + escapeAIHtml(d.model) : ''}</p>`;
+        })
+        .catch(() => {
+            box.innerHTML = '<span class="text-red-500">连接 AI 失败，请确认本地模型已启动</span>';
+        });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,768 @@
+{% extends "base.html" %}
+{% block title %}背单词{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+
+{% if setup %}
+<!-- ==================== 今日计划 ==================== -->
+<div class="flex items-center justify-between mb-6">
+    <div>
+        <h2 class="text-3xl font-bold text-white drop-shadow-lg">背单词</h2>
+        <p class="text-white/80 mt-1">{{ lang_info.native }} · {{ exam_info.name }} · FSRS + 遗忘曲线学习步</p>
+    </div>
+    <div class="text-right">
+        <p class="text-xs text-white/70">连续打卡</p>
+        <p class="text-2xl font-bold text-white">{{ streak }} <span class="text-sm font-normal">天</span></p>
+    </div>
+</div>
+
+<div class="bg-white/95 backdrop-blur rounded-3xl shadow-xl p-7 md:p-9">
+    <div class="flex items-center justify-between">
+        <div>
+            <p class="text-xs tracking-widest text-gray-400 uppercase">Today</p>
+            <h3 class="text-2xl font-bold text-gray-900 mt-1">今日学习计划</h3>
+        </div>
+        <div class="w-11 h-11 rounded-full bg-gray-900 text-white flex items-center justify-center text-lg">炭</div>
+    </div>
+
+    <!-- 今日数据 -->
+    <div class="grid grid-cols-3 gap-3 mt-6">
+        <div class="rounded-2xl bg-gray-50 p-4">
+            <p class="text-xs text-gray-500">现在可复习</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.due_today }}</p>
+        </div>
+        <div class="rounded-2xl bg-emerald-50 p-4">
+            <p class="text-xs text-emerald-600">今日新词</p>
+            <p class="text-2xl font-bold text-emerald-700 mt-1">{{ today_progress.new }}<span class="text-sm font-normal text-emerald-600"> / {{ daily_new }}</span></p>
+        </div>
+        <div class="rounded-2xl bg-gray-50 p-4">
+            <p class="text-xs text-gray-500">已掌握</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ stats.mastered }}</p>
+        </div>
+    </div>
+
+    <!-- 模式选择 -->
+    <div class="mt-7">
+        <p class="text-sm font-semibold text-gray-700 mb-3">学习模式</p>
+        <div class="grid grid-cols-2 gap-3">
+            <button type="button" data-mode="new" onclick="selectMode('new')"
+                    class="mode-tile text-left rounded-2xl border-2 p-4 transition">
+                <p class="font-bold text-gray-900">新词学习</p>
+                <p class="text-xs text-gray-500 mt-1">按顺序学习未学过的词</p>
+            </button>
+            <button type="button" data-mode="review" onclick="selectMode('review')"
+                    class="mode-tile text-left rounded-2xl border-2 p-4 transition">
+                <p class="font-bold text-gray-900">复习巩固</p>
+                <p class="text-xs text-gray-500 mt-1">复习今天到期的单词</p>
+            </button>
+        </div>
+    </div>
+
+    <!-- 每日目标 -->
+    <div class="mt-7">
+        <div class="flex items-center justify-between mb-3">
+            <p class="text-sm font-semibold text-gray-700">每日新词目标</p>
+            <span id="goalSaved" class="text-xs text-emerald-600 opacity-0 transition">已保存</span>
+        </div>
+        <div class="flex flex-wrap gap-2" id="goalChips">
+            {% for n in [10, 20, 30, 50, 100] %}
+            <button type="button" data-goal="{{ n }}" onclick="selectGoal({{ n }})"
+                    class="goal-chip px-4 py-2 rounded-xl border text-sm font-semibold transition">{{ n }}</button>
+            {% endfor %}
+            <div class="flex items-center gap-1 border rounded-xl px-2 bg-white">
+                <input id="customGoal" type="number" min="5" max="200"
+                       class="w-16 py-2 text-sm text-center focus:outline-none bg-transparent"
+                       placeholder="自定义" onkeydown="if(event.key==='Enter') applyCustomGoal()">
+                <button type="button" onclick="applyCustomGoal()" class="text-xs font-semibold text-gray-500 hover:text-gray-900 px-1">确定</button>
+            </div>
+        </div>
+        <p class="text-xs text-gray-400 mt-2">范围 5 – 200 个/天，目标可以随时调整</p>
+    </div>
+
+    <!-- 复习上限 -->
+    <div class="mt-6">
+        <div class="flex items-center justify-between mb-3">
+            <p class="text-sm font-semibold text-gray-700">每日复习上限</p>
+            <span id="reviewSaved" class="text-xs text-emerald-600 opacity-0 transition">已保存</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            {% for n in [20, 50, 100, 200] %}
+            <button type="button" data-review="{{ n }}" onclick="selectReview({{ n }})"
+                    class="review-chip px-4 py-2 rounded-xl border text-sm font-semibold transition">{{ n }}</button>
+            {% endfor %}
+        </div>
+        <p class="text-xs text-gray-400 mt-2">范围 10 – 500 个/天</p>
+    </div>
+
+    <button type="button" onclick="startStudy()"
+            class="w-full mt-8 py-4 rounded-2xl bg-gray-900 hover:bg-black text-white font-bold text-lg transition">
+        开始背单词
+    </button>
+    <p class="text-center text-xs text-gray-400 mt-3">点击卡片查看释义，左右滑动切换单词</p>
+</div>
+
+<div class="mt-5 flex items-center justify-between text-xs text-white/70 px-2">
+    <span>{{ lang_info.native }}词库共 {{ stats.total }} 词</span>
+    <a href="{{ url_for('settings') }}" class="hover:text-white underline underline-offset-4">调整学习设置</a>
+</div>
+
+{% elif no_more %}
+<!-- ==================== 今日完成 ==================== -->
+<div class="bg-white/95 backdrop-blur rounded-3xl shadow-xl p-10 text-center">
+    <div class="w-20 h-20 mx-auto rounded-full bg-emerald-100 flex items-center justify-center text-4xl">✓</div>
+    <h3 class="text-2xl font-bold text-gray-900 mt-5">今日任务已完成</h3>
+    <p class="text-gray-500 mt-2">{{ message }}</p>
+
+    <div class="grid grid-cols-3 gap-3 mt-7">
+        <div class="rounded-2xl bg-gray-50 p-4">
+            <p class="text-xs text-gray-500">今日新词</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ today_progress.new }}</p>
+        </div>
+        <div class="rounded-2xl bg-gray-50 p-4">
+            <p class="text-xs text-gray-500">今日复习（去重词）</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{{ today_progress.review }}</p>
+        </div>
+        <div class="rounded-2xl bg-emerald-50 p-4">
+            <p class="text-xs text-emerald-600">已掌握</p>
+            <p class="text-2xl font-bold text-emerald-700 mt-1">{{ stats.mastered }}</p>
+        </div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">
+        <a href="{{ url_for('vocabulary') }}" class="px-6 py-3 rounded-2xl bg-gray-900 text-white font-semibold">调整计划</a>
+        {% if next_due %}
+        <a href="{{ url_for('vocabulary', mode='review', start=1) }}"
+           class="px-6 py-3 rounded-2xl bg-indigo-50 text-indigo-600 font-semibold">刷新复习队列</a>
+        {% endif %}
+        <a href="{{ url_for('dashboard') }}" class="px-6 py-3 rounded-2xl bg-gray-100 text-gray-700 font-semibold">返回仪表盘</a>
+    </div>
+    {% if next_due %}
+    <p class="text-xs text-gray-400 mt-4">下一个学习步：{{ next_due.label }}（{{ next_due.at[11:16] }}）</p>
+    {% endif %}
+</div>
+
+{% else %}
+<!-- ==================== 卡片学习 ==================== -->
+<div class="flex items-center justify-between mb-4">
+    <a href="{{ url_for('vocabulary') }}" class="text-white/80 hover:text-white text-sm flex items-center gap-1">
+        <span class="text-lg">‹</span> 今日计划
+    </a>
+    <div class="flex items-center gap-3 text-white">
+        <span class="text-xs px-2.5 py-1 rounded-full bg-white/20">
+            {{ '新词' if mode == 'new' else '复习' }}
+        </span>
+        <span class="text-sm font-semibold"><span id="currentIdx">1</span> / {{ words|length }}</span>
+    </div>
+</div>
+
+<div class="h-1.5 rounded-full bg-white/25 overflow-hidden mb-5">
+    <div id="progressBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+</div>
+
+<!-- 卡片 -->
+<div id="card" class="relative bg-white/95 backdrop-blur rounded-3xl shadow-xl min-h-[430px] p-8 md:p-10 select-none cursor-pointer overflow-hidden">
+    <!-- 正面 -->
+    <div id="cardFront" class="absolute inset-0 p-8 md:p-10 flex flex-col">
+        <div class="flex items-center justify-between">
+            <span class="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">{{ exam_info.name }}</span>
+            <span class="text-xs text-gray-400">轻触查看释义</span>
+        </div>
+
+        <div class="flex-1 flex flex-col items-center justify-center text-center -mt-4">
+            <h2 id="wordDisplay" class="text-5xl md:text-6xl font-bold text-gray-900 tracking-tight break-all"></h2>
+            <div class="flex items-center gap-2 mt-5">
+                <p id="phoneticDisplay" class="text-lg text-gray-500"></p>
+                <button type="button" id="speakBtn" onclick="event.stopPropagation(); speakCurrent()"
+                        class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition">
+                    🔊
+                </button>
+            </div>
+            {% if language == 'ja' %}
+            <div class="mt-4 w-full max-w-xs" onclick="event.stopPropagation()">
+                <div class="flex items-center gap-2">
+                    <input id="kanaInput" type="text" lang="ja" autocomplete="off"
+                           placeholder="默写假名读音"
+                           onkeydown="if(event.key==='Enter'){event.preventDefault();checkKana();}"
+                           class="flex-1 min-w-0 rounded-xl border border-gray-200 px-3 py-2 text-sm text-center focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                    <button type="button" onclick="checkKana()"
+                            class="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-600 text-sm font-medium hover:bg-indigo-100 transition">
+                        检查
+                    </button>
+                </div>
+                <p id="kanaFeedback" class="text-xs mt-1.5 h-4"></p>
+            </div>
+            {% endif %}
+        </div>
+
+        <p class="text-center text-xs text-gray-400">点击卡片 · 查看释义</p>
+    </div>
+
+    <!-- 背面 -->
+    <div id="cardBack" class="hidden absolute inset-0 p-8 md:p-10 flex flex-col overflow-y-auto">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <span class="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">{{ exam_info.name }}</span>
+                <span id="posBadge" class="hidden text-xs px-2.5 py-1 rounded-full bg-amber-50 text-amber-700"></span>
+            </div>
+            <span class="text-xs text-gray-400">轻触返回</span>
+        </div>
+
+        <div class="flex-1 flex flex-col justify-center">
+            <div class="text-center">
+                <h3 id="wordDisplayBack" class="text-3xl font-bold text-gray-900 break-all"></h3>
+                <div class="flex items-center justify-center gap-2 mt-2">
+                    <p id="phoneticBack" class="text-base text-gray-400"></p>
+                    <button type="button" onclick="event.stopPropagation(); speakCurrent()"
+                            class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition"
+                            title="朗读单词">🔊</button>
+                </div>
+            </div>
+            <div class="h-px bg-gray-100 my-6"></div>
+            <p id="meaningDisplay" class="text-xl md:text-2xl font-semibold text-gray-800 leading-relaxed text-center"></p>
+
+            <div id="exampleWrap" class="hidden mt-6 rounded-2xl bg-gray-50 p-4">
+                <div class="flex items-center justify-between mb-1">
+                    <p class="text-[11px] tracking-widest text-gray-400 uppercase">Example</p>
+                    <button type="button" onclick="event.stopPropagation(); speakExample()"
+                            class="w-8 h-8 rounded-full bg-white hover:bg-gray-100 text-gray-500 flex items-center justify-center transition"
+                            title="朗读例句">🔊</button>
+                </div>
+                <p id="exampleText" class="text-sm md:text-base text-gray-700 leading-relaxed"></p>
+                <p id="exampleCn" class="hidden text-xs text-gray-500 mt-2 leading-relaxed"></p>
+            </div>
+
+            <div class="mt-5 text-center">
+                <button type="button" onclick="event.stopPropagation(); explainCurrentWord()"
+                        class="text-xs px-4 py-2 rounded-full bg-indigo-50 text-indigo-600 font-medium hover:bg-indigo-100 transition">
+                    ✨ AI 讲解
+                </button>
+            </div>
+        </div>
+
+        <p class="text-center text-xs text-gray-400">再次点击 · 回到正面</p>
+    </div>
+</div>
+
+<!-- 操作按钮 -->
+<div id="answerArea">
+<div class="grid grid-cols-3 gap-3 mt-5">
+    <button type="button" onclick="mark('unknown')"
+            class="py-4 rounded-2xl bg-white/95 border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50 transition">
+        不认识
+    </button>
+    <button type="button" onclick="mark('fuzzy')"
+            class="py-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 font-semibold hover:bg-amber-100 transition">
+        模糊
+    </button>
+    <button type="button" id="knownBtn" onclick="handleKnownClick()"
+            class="py-4 rounded-2xl bg-gray-900 text-white font-semibold hover:bg-black transition">
+        认识
+    </button>
+</div>
+
+<div class="flex items-center justify-between mt-4 text-xs text-white/70 px-1">
+    <span>左滑不认识 · 右滑认识 · 上滑模糊</span>
+    <span>长按「认识」= 标记熟识</span>
+</div>
+
+<div class="grid grid-cols-4 gap-3 mt-5">
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-emerald-600" id="knownCount">0</p>
+        <p class="text-[11px] text-gray-500">认识</p>
+    </div>
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-amber-500" id="fuzzyCount">0</p>
+        <p class="text-[11px] text-gray-500">模糊</p>
+    </div>
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-gray-700" id="unknownCount">0</p>
+        <p class="text-[11px] text-gray-500">不认识</p>
+    </div>
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-gray-900" id="accuracy">-</p>
+        <p class="text-[11px] text-gray-500">正确率</p>
+    </div>
+</div>
+</div>
+
+<!-- 完成页 -->
+<div id="donePanel" class="hidden bg-white/95 backdrop-blur rounded-3xl shadow-xl p-10 text-center">
+    <div class="w-20 h-20 mx-auto rounded-full bg-emerald-100 flex items-center justify-center text-4xl">✓</div>
+    <h3 class="text-2xl font-bold text-gray-900 mt-5">本组完成</h3>
+    <p class="text-gray-500 mt-2">共 <span id="doneTotal">0</span> 个词，正确率 <span id="doneRate">0</span>%</p>
+
+    <div class="grid grid-cols-3 gap-3 mt-7">
+        <div class="rounded-2xl bg-emerald-50 p-4">
+            <p class="text-xs text-emerald-600">认识</p>
+            <p class="text-2xl font-bold text-emerald-700 mt-1" id="doneKnown">0</p>
+        </div>
+        <div class="rounded-2xl bg-amber-50 p-4">
+            <p class="text-xs text-amber-600">模糊</p>
+            <p class="text-2xl font-bold text-amber-700 mt-1" id="doneFuzzy">0</p>
+        </div>
+        <div class="rounded-2xl bg-gray-50 p-4">
+            <p class="text-xs text-gray-500">不认识</p>
+            <p class="text-2xl font-bold text-gray-800 mt-1" id="doneUnknown">0</p>
+        </div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">
+        <a href="{{ url_for('vocabulary') }}"
+           class="px-6 py-3 rounded-2xl bg-gray-900 text-white font-semibold">调整计划</a>
+        <button type="button" id="refreshReviewBtn" onclick="refreshReviewQueue()"
+                class="hidden px-6 py-3 rounded-2xl bg-indigo-50 text-indigo-600 font-semibold">刷新待复习队列</button>
+        <a href="{{ url_for('dashboard') }}"
+           class="px-6 py-3 rounded-2xl bg-gray-100 text-gray-700 font-semibold">返回仪表盘</a>
+    </div>
+    <p id="learningHint" class="hidden text-xs text-gray-400 mt-4">
+        按遗忘曲线，学习步内的词会在 10 分钟 / 1 天 / 3 天后再次出现
+    </p>
+    <p id="nextDueHint" class="hidden text-sm text-indigo-600 font-medium mt-2"></p>
+</div>
+
+<!-- 轻提示 -->
+<div id="toast" class="fixed left-1/2 bottom-10 -translate-x-1/2 px-4 py-2 rounded-full bg-gray-900 text-white text-sm opacity-0 pointer-events-none transition"></div>
+
+{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if setup %}
+<script>
+let selectedMode = "{{ mode }}";
+let selectedGoal = {{ daily_new }};
+let selectedReview = {{ daily_review }};
+
+function paintModes() {
+    document.querySelectorAll('.mode-tile').forEach(el => {
+        const active = el.dataset.mode === selectedMode;
+        el.classList.toggle('border-gray-900', active);
+        el.classList.toggle('bg-gray-50', active);
+        el.classList.toggle('border-gray-200', !active);
+    });
+}
+function selectMode(mode) {
+    selectedMode = mode;
+    paintModes();
+}
+
+function paintGoals() {
+    document.querySelectorAll('.goal-chip').forEach(el => {
+        const active = Number(el.dataset.goal) === selectedGoal;
+        el.classList.toggle('bg-gray-900', active);
+        el.classList.toggle('text-white', active);
+        el.classList.toggle('border-gray-900', active);
+        el.classList.toggle('border-gray-200', !active);
+        el.classList.toggle('text-gray-700', !active);
+    });
+    const custom = document.getElementById('customGoal');
+    if (![10, 20, 30, 50, 100].includes(selectedGoal)) custom.value = selectedGoal;
+}
+
+function saveGoal(n) {
+    return fetch('/api/daily_plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ daily_new: n })
+    }).then(r => r.json()).then(d => {
+        if (d.success) {
+            selectedGoal = d.daily_new;
+            paintGoals();
+            const tip = document.getElementById('goalSaved');
+            tip.style.opacity = '1';
+            setTimeout(() => { tip.style.opacity = '0'; }, 1200);
+        }
+    });
+}
+
+function selectGoal(n) {
+    selectedGoal = n;
+    paintGoals();
+    saveGoal(n);
+}
+
+function applyCustomGoal() {
+    const input = document.getElementById('customGoal');
+    let n = parseInt(input.value, 10);
+    if (!n || n < 5) n = 5;
+    if (n > 200) n = 200;
+    input.value = n;
+    selectGoal(n);
+}
+
+function paintReviews() {
+    document.querySelectorAll('.review-chip').forEach(el => {
+        const active = Number(el.dataset.review) === selectedReview;
+        el.classList.toggle('bg-gray-900', active);
+        el.classList.toggle('text-white', active);
+        el.classList.toggle('border-gray-900', active);
+        el.classList.toggle('border-gray-200', !active);
+        el.classList.toggle('text-gray-700', !active);
+    });
+}
+
+function selectReview(n) {
+    selectedReview = n;
+    paintReviews();
+    fetch('/api/daily_plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ daily_review: n })
+    }).then(r => r.json()).then(d => {
+        if (d.success) {
+            const tip = document.getElementById('reviewSaved');
+            tip.style.opacity = '1';
+            setTimeout(() => { tip.style.opacity = '0'; }, 1200);
+        }
+    }).catch(() => {});
+}
+
+function startStudy() {
+    const params = new URLSearchParams({ mode: selectedMode, start: '1' });
+    window.location.href = '/vocabulary?' + params.toString();
+}
+
+paintModes();
+paintGoals();
+paintReviews();
+</script>
+{% elif not no_more %}
+<script>
+const WORDS = {{ words|tojson }};
+const MODE = "{{ mode }}";
+const TOTAL = WORDS.length;
+
+let idx = 0;
+let revealed = false;
+let counts = { known: 0, fuzzy: 0, unknown: 0, mastered: 0 };
+let animating = false;
+
+const card = document.getElementById('card');
+const front = document.getElementById('cardFront');
+const back = document.getElementById('cardBack');
+
+function setText(id, value) {
+    document.getElementById(id).textContent = value || '';
+}
+
+// 预合成发音，点击时可秒播（首次合成约 1 秒，预取后无感）
+const __ttsPrefetched = new Set();
+function prefetchTTS(texts) {
+    const lang = '{{ lang_code }}';
+    texts.forEach(t => {
+        if (!t || __ttsPrefetched.has(t)) return;
+        __ttsPrefetched.add(t);
+        fetch('/api/tts?text=' + encodeURIComponent(t) + '&lang=' + encodeURIComponent(lang))
+            .catch(() => {});
+    });
+}
+
+function normalizeKana(text) {
+    return (text || '').normalize('NFKC')
+        .replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+        .replace(/[\s・、。.,!?！？「」『』]/g, '');
+}
+
+function checkKana() {
+    const w = WORDS[idx];
+    if (!w) return;
+    const input = document.getElementById('kanaInput');
+    const feedback = document.getElementById('kanaFeedback');
+    if (!input || !feedback) return;
+
+    const target = normalizeKana(w.phonetic || w.word);
+    const answer = normalizeKana(input.value);
+    if (!answer) {
+        feedback.textContent = '请输入假名读音';
+        feedback.className = 'text-xs mt-1.5 h-4 text-gray-400';
+        return;
+    }
+    if (answer === target) {
+        feedback.textContent = '✅ 假名正确';
+        feedback.className = 'text-xs mt-1.5 h-4 text-green-600 font-medium';
+    } else {
+        feedback.textContent = '❌ 正确读音：' + (w.phonetic || w.word);
+        feedback.className = 'text-xs mt-1.5 h-4 text-red-500 font-medium';
+    }
+}
+
+function render() {
+    const w = WORDS[idx];
+    if (!w) return;
+
+    const kanaInput = document.getElementById('kanaInput');
+    if (kanaInput) kanaInput.value = '';
+    const kanaFeedback = document.getElementById('kanaFeedback');
+    if (kanaFeedback) {
+        kanaFeedback.textContent = '';
+        kanaFeedback.className = 'text-xs mt-1.5 h-4';
+    }
+
+    setText('wordDisplay', w.word);
+    setText('wordDisplayBack', w.word);
+    setText('phoneticDisplay', w.phonetic);
+    setText('phoneticBack', w.phonetic);
+    setText('meaningDisplay', w.meaning);
+
+    // 词性
+    const pos = document.getElementById('posBadge');
+    if (w.pos) {
+        pos.textContent = w.pos;
+        pos.classList.remove('hidden');
+    } else {
+        pos.classList.add('hidden');
+    }
+
+    // 例句（关键修复：每个单词都单独刷新）
+    const exWrap = document.getElementById('exampleWrap');
+    if (w.example) {
+        exWrap.classList.remove('hidden');
+        setText('exampleText', w.example);
+        const cn = document.getElementById('exampleCn');
+        if (w.example_cn) {
+            cn.textContent = w.example_cn;
+            cn.classList.remove('hidden');
+        } else {
+            cn.textContent = '';
+            cn.classList.add('hidden');
+        }
+    } else {
+        exWrap.classList.add('hidden');
+        setText('exampleText', '');
+        setText('exampleCn', '');
+    }
+
+    revealed = false;
+    front.classList.remove('hidden');
+    back.classList.add('hidden');
+    setText('currentIdx', idx + 1);
+    document.getElementById('progressBar').style.width = ((idx / TOTAL) * 100) + '%';
+
+    // 预取当前单词、例句和下一个单词的发音
+    const nextWord = (WORDS[idx + 1] || {}).word;
+    prefetchTTS([w.word, w.example, nextWord]);
+}
+
+function speakCurrent() {
+    const w = WORDS[idx];
+    if (w) speak(w.word);
+}
+
+function speakExample() {
+    const w = WORDS[idx];
+    if (w && w.example) speak(w.example);
+}
+
+function explainCurrentWord() {
+    const w = WORDS[idx];
+    if (!w) return;
+    showAIExplain({
+        kind: 'word',
+        word_id: w.id,
+        title: 'AI 讲解 · ' + w.word
+    });
+}
+
+function toggleReveal() {
+    if (animating) return;
+    revealed = !revealed;
+    front.classList.toggle('hidden', revealed);
+    back.classList.toggle('hidden', !revealed);
+}
+
+function updateStats() {
+    setText('knownCount', counts.known);
+    setText('fuzzyCount', counts.fuzzy);
+    setText('unknownCount', counts.unknown);
+    const total = counts.known + counts.fuzzy + counts.unknown + counts.mastered;
+    const score = counts.known + counts.mastered + counts.fuzzy * 0.5;
+    setText('accuracy', total ? Math.round(score / total * 100) + '%' : '-');
+}
+
+function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.opacity = '0'; }, 1200);
+}
+
+function advance() {
+    idx++;
+    if (idx >= TOTAL) {
+        showDone();
+        return;
+    }
+    animating = false;
+    card.classList.remove('opacity-0', 'scale-95');
+    render();
+}
+
+function mark(kind) {
+    if (animating || !WORDS[idx]) return;
+    animating = true;
+
+    const w = WORDS[idx];
+    const payload = {
+        word_id: w.id,
+        known: kind === 'known',
+        fuzzy: kind === 'fuzzy',
+        minutes: MODE === 'new' ? 2 : 1
+    };
+
+    fetch(MODE === 'new' ? '/api/mark_new_word' : '/api/mark_word', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    }).then(res => {
+        if (!res.ok) throw new Error('save failed');
+        return res.json();
+    }).then(d => {
+        counts[kind]++;
+        updateStats();
+        if (d && d.next_label) toast('下次复习：' + d.next_label);
+        card.classList.add('opacity-0', 'scale-95');
+        setTimeout(advance, 170);
+    }).catch(() => {
+        animating = false;
+        toast('保存失败，本次作答未记录，请重试');
+    });
+}
+
+function masterCurrent() {
+    if (animating || !WORDS[idx]) return;
+    animating = true;
+    const w = WORDS[idx];
+
+    fetch('/api/word/master', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            word_id: w.id,
+            mode: MODE,
+            minutes: MODE === 'new' ? 2 : 1
+        })
+    }).then(res => {
+        if (!res.ok) throw new Error('save failed');
+        return res.json();
+    }).then(() => {
+        counts.mastered++;
+        updateStats();
+        toast('已标记为熟识，不再出现');
+        card.classList.add('opacity-0', 'scale-95');
+        setTimeout(advance, 170);
+    }).catch(() => {
+        animating = false;
+        toast('保存失败，请重试');
+    });
+}
+
+// 长按「认识」标记熟识
+let pressTimer = null;
+let longPressed = false;
+const knownBtn = document.getElementById('knownBtn');
+knownBtn.addEventListener('pointerdown', () => {
+    longPressed = false;
+    pressTimer = setTimeout(() => { longPressed = true; masterCurrent(); }, 650);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
+    knownBtn.addEventListener(ev, () => clearTimeout(pressTimer))
+);
+
+function handleKnownClick() {
+    if (longPressed) { longPressed = false; return; }
+    mark('known');
+}
+
+function showDone() {
+    card.classList.add('hidden');
+    document.getElementById('answerArea').classList.add('hidden');
+    document.getElementById('progressBar').style.width = '100%';
+    const panel = document.getElementById('donePanel');
+    panel.classList.remove('hidden');
+
+    const total = counts.known + counts.fuzzy + counts.unknown + counts.mastered;
+    const score = counts.known + counts.mastered + counts.fuzzy * 0.5;
+    setText('doneTotal', total);
+    setText('doneRate', total ? Math.round(score / total * 100) : 0);
+    setText('doneKnown', counts.known + counts.mastered);
+    setText('doneFuzzy', counts.fuzzy);
+    setText('doneUnknown', counts.unknown);
+    document.getElementById('refreshReviewBtn').classList.remove('hidden');
+    document.getElementById('learningHint').classList.remove('hidden');
+    pollNextDue();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+let nextDueTimer = null;
+function pollNextDue() {
+    fetch('/api/review/next_due').then(res => res.json()).then(d => {
+        const hint = document.getElementById('nextDueHint');
+        if (!hint) return;
+        if (d.due > 0) {
+            hint.textContent = '有 ' + d.due + ' 个词已到期，点击「刷新待复习队列」继续';
+        } else if (d.blocked > 0) {
+            hint.textContent = '还有 ' + d.blocked + ' 个词已到期，但已达到每日复习上限，可在计划页提高上限';
+        } else if (d.next) {
+            hint.textContent = '下一个学习步：' + d.next.label + '（' + d.next.at.slice(11, 16) + '）';
+        } else {
+            hint.textContent = '暂未安排后续复习';
+        }
+        hint.classList.remove('hidden');
+    }).catch(() => {});
+    if (nextDueTimer) clearInterval(nextDueTimer);
+    nextDueTimer = setInterval(pollNextDue, 30000);
+}
+
+function refreshReviewQueue() {
+    window.location.href = '/vocabulary?mode=review&start=1';
+}
+
+// 点击 / 滑动
+let pointerStart = null;
+card.addEventListener('pointerdown', e => {
+    // 点击卡片内的播放按钮时，不进入翻面/滑动逻辑
+    if (e.target.closest('button')) {
+        pointerStart = null;
+        return;
+    }
+    pointerStart = { x: e.clientX, y: e.clientY };
+});
+card.addEventListener('pointerup', e => {
+    if (!pointerStart) return;
+    const dx = e.clientX - pointerStart.x;
+    const dy = e.clientY - pointerStart.y;
+    pointerStart = null;
+
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy)) {
+        mark(dx < 0 ? 'unknown' : 'known');
+    } else if (dy < -70) {
+        mark('fuzzy');
+    } else {
+        toggleReveal();
+    }
+});
+
+// 键盘快捷键
+document.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    if (e.code === 'Space') {
+        e.preventDefault();
+        toggleReveal();
+    } else if (e.key === '1' || e.code === 'ArrowLeft') {
+        mark('unknown');
+    } else if (e.key === '2' || e.code === 'ArrowUp') {
+        mark('fuzzy');
+    } else if (e.key === '3' || e.code === 'ArrowRight') {
+        mark('known');
+    }
+});
+
+updateStats();
+render();
+</script>
+{% endif %}
+{% endblock %}

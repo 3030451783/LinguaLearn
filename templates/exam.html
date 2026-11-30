@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+{% block title %}模拟考试{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">🎯 模拟考试</h2>
+    <p class="text-white/80 mt-2">随机抽题 · 错题自动归档 · 答题解析</p>
+</div>
+
+<!-- 考试选择 -->
+<div id="examPicker" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+    <div class="card p-6 hover:shadow-xl transition cursor-pointer group ring-2 ring-indigo-400"
+         onclick="startExam(0, true)">
+        <div class="flex items-center justify-between">
+            <div class="text-4xl mb-4">🧠</div>
+            <span class="badge bg-indigo-500 text-white">AI 推荐</span>
+        </div>
+        <h3 class="font-bold text-lg text-gray-800 group-hover:text-indigo-600 transition">智能出题</h3>
+        <p class="text-sm text-gray-500 mt-2">
+            按你的熟练度自动配比<br>
+            生词 40% · 复习中 40% · 已掌握 20%<br>
+            <span class="text-indigo-600 font-semibold" id="adaptiveLabel">分析中...</span>
+        </p>
+        <span class="badge mt-3" style="background: #e0e7ff; color: #4338ca;" id="adaptiveCount">-- 题</span>
+    </div>
+
+    <div class="card p-6 hover:shadow-xl transition cursor-pointer group" onclick="startExam(10)">
+        <div class="text-4xl mb-4">⚡</div>
+        <h3 class="font-bold text-lg text-gray-800 group-hover:text-indigo-600 transition">快速测试</h3>
+        <p class="text-sm text-gray-500 mt-2">
+            10 题 · 约 5 分钟<br>
+            随机抽取当前词库单词<br>
+            <span class="text-green-600 font-semibold">碎片时间首选</span>
+        </p>
+        <span class="badge mt-3" style="background: #d1fae5; color: #059669;">10 题</span>
+    </div>
+
+    <div class="card p-6 hover:shadow-xl transition cursor-pointer group" onclick="startExam(25)">
+        <div class="text-4xl mb-4">📚</div>
+        <h3 class="font-bold text-lg text-gray-800 group-hover:text-indigo-600 transition">词汇专项</h3>
+        <p class="text-sm text-gray-500 mt-2">
+            25 题 · 约 12 分钟<br>
+            检验词汇掌握程度<br>
+            <span class="text-indigo-600 font-semibold">核心训练</span>
+        </p>
+        <span class="badge mt-3" style="background: #e0e7ff; color: #4338ca;">25 题</span>
+    </div>
+
+    <div class="card p-6 hover:shadow-xl transition cursor-pointer group" onclick="startExam(50)">
+        <div class="text-4xl mb-4">🎯</div>
+        <h3 class="font-bold text-lg text-gray-800 group-hover:text-indigo-600 transition">完整模考</h3>
+        <p class="text-sm text-gray-500 mt-2">
+            50 题 · 约 25 分钟<br>
+            全真模拟考试节奏<br>
+            <span class="text-red-600 font-semibold">冲刺挑战</span>
+        </p>
+        <span class="badge mt-3" style="background: #fee2e2; color: #dc2626;">50 题</span>
+    </div>
+</div>
+
+<!-- 错题概览入口 -->
+<div class="card p-5 mb-6 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+        <span class="text-3xl">📕</span>
+        <div>
+            <p class="font-bold text-gray-800">错题本</p>
+            <p class="text-sm text-gray-500">
+                待复习 <span class="font-bold text-red-500" id="unmasteredCount">0</span> 题 ·
+                已掌握 <span class="font-bold text-green-500" id="masteredCount">0</span> 题
+            </p>
+        </div>
+    </div>
+    <a href="{{ url_for('review') }}" class="btn-primary text-sm">去复习 →</a>
+</div>
+
+<!-- 加载中 -->
+<div id="examLoading" class="card p-12 text-center hidden">
+    <div class="text-5xl mb-4 animate-pulse">⏳</div>
+    <p class="text-gray-600">正在从词库随机生成题目...</p>
+</div>
+
+<!-- 考试进行区 -->
+<div id="examArea" class="card p-6 hidden">
+    <div class="flex items-center justify-between mb-4 pb-4 border-b">
+        <h3 class="text-xl font-bold text-gray-800">词汇专项测试</h3>
+        <div class="flex items-center gap-4">
+            <div class="text-center">
+                <span class="text-2xl font-bold text-red-500" id="examTimer">00:00</span>
+                <p class="text-xs text-gray-500">已用时</p>
+            </div>
+            <button onclick="submitExam()" class="btn-primary">提交试卷</button>
+        </div>
+    </div>
+
+    <div id="examContent"></div>
+
+    <div class="flex justify-between mt-6 pt-4 border-t">
+        <button onclick="prevQuestion()" class="btn-secondary" id="prevBtn" disabled>← 上一题</button>
+        <div class="flex gap-1 flex-wrap justify-center max-w-md" id="answerSheet"></div>
+        <button onclick="nextQuestion()" class="btn-primary" id="nextBtn">下一题 →</button>
+    </div>
+</div>
+
+<!-- 考试结果 -->
+<div id="examResult" class="card p-6 hidden mt-6">
+    <h3 class="text-xl font-bold text-gray-800 mb-4">📊 考试成绩</h3>
+    <div id="resultContent"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let examState = null;
+let timerInterval = null;
+let elapsedSeconds = 0;
+
+// 加载错题概览
+function loadWrongStats() {
+    fetch('/api/wrong_questions?mastered=0')
+        .then(r => r.json())
+        .then(d => {
+            document.getElementById('unmasteredCount').textContent = d.stats.unmastered;
+            document.getElementById('masteredCount').textContent = d.stats.mastered;
+        })
+        .catch(() => {});
+}
+
+// 加载自适应信息
+function loadAdaptiveInfo() {
+    fetch('/api/exam/adaptive/info')
+        .then(r => r.json())
+        .then(d => {
+            document.getElementById('adaptiveLabel').textContent =
+                `${d.label} · 覆盖 ${d.coverage}%`;
+            document.getElementById('adaptiveCount').textContent = `${d.suggested_count} 题`;
+        })
+        .catch(() => {});
+}
+
+function startExam(count, adaptive) {
+    document.getElementById('examPicker').classList.add('hidden');
+    document.getElementById('examResult').classList.add('hidden');
+    document.getElementById('examLoading').classList.remove('hidden');
+
+    const url = adaptive
+        ? (count > 0 ? `/api/exam/adaptive/generate?count=${count}` : '/api/exam/adaptive/generate')
+        : `/api/exam/generate?count=${count}`;
+
+    fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('examLoading').classList.add('hidden');
+            if (!data.questions || !data.questions.length) {
+                alert('词库为空，请先运行 init_wordbank.py 导入词库');
+                document.getElementById('examPicker').classList.remove('hidden');
+                return;
+            }
+            examState = {
+                questions: data.questions,
+                currentIdx: 0,
+                answers: new Array(data.questions.length).fill(null),
+                mode: adaptive ? 'adaptive' : 'random'
+            };
+            document.getElementById('examArea').classList.remove('hidden');
+            elapsedSeconds = 0;
+            startTimer();
+            renderQuestion();
+        })
+        .catch(err => {
+            document.getElementById('examLoading').classList.add('hidden');
+            document.getElementById('examPicker').classList.remove('hidden');
+            alert('加载题目失败: ' + err);
+        });
+}
+
+function startTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+        elapsedSeconds++;
+        const m = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
+        const s = String(elapsedSeconds % 60).padStart(2, '0');
+        document.getElementById('examTimer').textContent = `${m}:${s}`;
+    }, 1000);
+}
+
+function renderQuestion() {
+    const q = examState.questions[examState.currentIdx];
+    const chosen = examState.answers[examState.currentIdx];
+
+    document.getElementById('examContent').innerHTML = `
+        <div class="mb-6">
+            <p class="text-sm text-gray-500 mb-3">第 ${examState.currentIdx + 1} 题 / ${examState.questions.length}</p>
+            <div class="bg-indigo-50 rounded-xl p-6 text-center mb-6">
+                <p class="text-4xl font-bold text-gray-800">${q.word}</p>
+                <p class="text-gray-500 mt-2">${q.phonetic || ''}</p>
+                <button onclick="speak('${q.word}')" class="speak-btn mt-3">🔊</button>
+            </div>
+            <p class="text-sm text-gray-600 mb-3">${q.question}</p>
+            <div class="space-y-3">
+                ${q.options.map((opt, i) => `
+                    <label class="flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-indigo-50 transition
+                                  ${chosen === i ? 'bg-indigo-100 border-indigo-500' : 'border-gray-200'}">
+                        <input type="radio" name="answer" ${chosen === i ? 'checked' : ''}
+                               onchange="selectAnswer(${i})">
+                        <span class="font-bold">${String.fromCharCode(65 + i)}.</span>
+                        <span>${opt}</span>
+                    </label>
+                `).join('')}
+            </div>
+        </div>
+    `;
+
+    // 更新答题卡
+    document.getElementById('answerSheet').innerHTML = examState.answers.map((a, i) => `
+        <button onclick="jumpTo(${i})"
+                class="w-7 h-7 rounded text-xs font-bold transition
+                       ${i === examState.currentIdx ? 'ring-2 ring-indigo-500' : ''}
+                       ${a !== null ? 'bg-indigo-500 text-white' : 'bg-gray-200 text-gray-600'}">
+            ${i + 1}
+        </button>
+    `).join('');
+
+    document.getElementById('prevBtn').disabled = examState.currentIdx === 0;
+    document.getElementById('nextBtn').textContent =
+        examState.currentIdx === examState.questions.length - 1 ? '提交' : '下一题 →';
+}
+
+function selectAnswer(i) {
+    examState.answers[examState.currentIdx] = i;
+    renderQuestion();
+}
+
+function jumpTo(i) {
+    examState.currentIdx = i;
+    renderQuestion();
+}
+
+function prevQuestion() {
+    if (examState.currentIdx > 0) {
+        examState.currentIdx--;
+        renderQuestion();
+    }
+}
+
+function nextQuestion() {
+    if (examState.currentIdx === examState.questions.length - 1) {
+        submitExam();
+    } else {
+        examState.currentIdx++;
+        renderQuestion();
+    }
+}
+
+function submitExam() {
+    const unanswered = examState.answers.filter(a => a === null).length;
+    if (unanswered > 0 && !confirm(`还有 ${unanswered} 题未作答，确定提交吗？`)) return;
+
+    clearInterval(timerInterval);
+
+    let correct = 0;
+    const wrongRecords = [];
+    const details = [];
+
+    examState.questions.forEach((q, idx) => {
+        const ua = examState.answers[idx];
+        const isCorrect = ua === q.answer;
+        if (isCorrect) correct++;
+
+        // 记录单题结果，更新单词熟练度（自适应依据）
+        if (q.id) {
+            fetch('/api/exam/answer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ word_id: q.id, correct: isCorrect })
+            }).catch(() => {});
+        }
+
+        if (!isCorrect) {
+            wrongRecords.push({
+                question: q.question,
+                user_answer: ua !== null ? q.options[ua] : '未作答',
+                correct_answer: q.options[q.answer],
+                word: q.word,
+                phonetic: q.phonetic,
+                meaning: q.options[q.answer],
+                source: 'exam'
+            });
+        }
+        details.push({
+            idx: idx + 1,
+            word: q.word,
+            question: q.question,
+            userAnswer: ua !== null ? q.options[ua] : '未作答',
+            correctAnswer: q.options[q.answer],
+            explanation: q.explanation,
+            isCorrect
+        });
+    });
+
+    const total = examState.questions.length;
+    const rate = Math.round(correct / total * 100);
+
+    // 上传错题
+    fetch('/api/exam/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wrong: wrongRecords, minutes: Math.max(1, Math.round(elapsedSeconds / 60)) })
+    }).then(() => loadWrongStats());
+
+    document.getElementById('examArea').classList.add('hidden');
+    document.getElementById('examResult').classList.remove('hidden');
+
+    document.getElementById('resultContent').innerHTML = `
+        <div class="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-8 mb-6 text-center">
+            <p class="text-6xl font-bold text-indigo-600 mb-3">${rate}%</p>
+            <p class="text-gray-600">答对 ${correct} / ${total} 题 · 用时 ${Math.floor(elapsedSeconds/60)}分${elapsedSeconds%60}秒</p>
+            <p class="text-sm text-gray-500 mt-2">{{ exam_info.name }} · 正确率评级 <span class="font-bold text-indigo-600">${rate}</span> / 100</p>
+            <p class="mt-4 text-lg font-semibold ${rate >= 80 ? 'text-green-600' : rate >= 60 ? 'text-yellow-600' : 'text-red-600'}">
+                ${rate >= 80 ? '🎉 优秀！继续保持！' : rate >= 60 ? '💪 不错，还有提升空间！' : '📚 需要加强练习！'}
+            </p>
+        </div>
+
+        ${wrongRecords.length > 0 ? `
+        <div class="bg-orange-50 border border-orange-200 rounded-lg p-4 mb-6">
+            <p class="text-orange-800 font-semibold">📕 ${wrongRecords.length} 道错题已自动加入错题本</p>
+            <a href="/review" class="text-sm text-orange-600 underline">立即去复习 →</a>
+        </div>` : ''}
+
+        <h4 class="font-bold text-gray-800 mb-3">📋 答题详情</h4>
+        <div class="space-y-2 max-h-96 overflow-y-auto">
+            ${details.map(d => `
+                <div class="p-3 rounded-lg ${d.isCorrect ? 'bg-green-50' : 'bg-red-50'}">
+                    <div class="flex items-center gap-2">
+                        <span>${d.isCorrect ? '✅' : '❌'}</span>
+                        <span class="font-bold">${d.word}</span>
+                        <span class="text-xs text-gray-500">第 ${d.idx} 题</span>
+                    </div>
+                    <div class="text-xs mt-2">
+                        <span class="text-gray-500">你的答案:</span>
+                        <span class="${d.isCorrect ? 'text-green-600' : 'text-red-600'} font-medium">${d.userAnswer}</span>
+                        ${!d.isCorrect ? `<span class="text-gray-500 ml-3">正确答案: <span class="text-green-600 font-medium">${d.correctAnswer}</span></span>` : ''}
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">💡 ${d.explanation}</p>
+                </div>
+            `).join('')}
+        </div>
+
+        <div class="flex gap-3 mt-6">
+            <button onclick="location.reload()" class="btn-primary">🔄 再来一套</button>
+            <a href="/review" class="btn-secondary">📕 复习错题</a>
+            <a href="/vocabulary" class="btn-secondary">📚 去背单词</a>
+        </div>
+    `;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadWrongStats();
+    loadAdaptiveInfo();
+});
+</script>
+{% endblock %}

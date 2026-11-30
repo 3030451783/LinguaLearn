@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block title %}仪表盘{% endblock %}
+
+{% block content %}
+<!-- 页面标题 -->
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">📊 学习仪表盘</h2>
+    <p class="text-white/80 mt-2">今天是 {{ streaktoday or '' }}，继续加油！</p>
+</div>
+
+{% if not onboarding_done %}
+<div class="card p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-indigo-50 to-purple-50">
+    <div class="flex items-center gap-4">
+        <div class="text-3xl">🚀</div>
+        <div>
+            <p class="font-bold text-gray-800">欢迎使用 LinguaLearn</p>
+            <p class="text-sm text-gray-500 mt-1">花 1 分钟完成语言、级别和每日目标设置，并检测 AI / 语音是否就绪</p>
+        </div>
+    </div>
+    <div class="flex gap-2 flex-shrink-0">
+        <a href="{{ url_for('onboarding') }}" class="btn-primary text-sm">开始引导</a>
+    </div>
+</div>
+{% endif %}
+
+<!-- 统计卡片 -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+    <div class="stat-card fade-in">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-gray-500 text-sm">连续打卡</p>
+                <p class="text-3xl font-bold text-orange-500">{{ streak }}</p>
+                <p class="text-xs text-gray-400 mt-1">天</p>
+            </div>
+            <div class="text-5xl">🔥</div>
+        </div>
+    </div>
+    
+    <div class="stat-card fade-in">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-gray-500 text-sm">已掌握单词</p>
+                <p class="text-3xl font-bold text-green-500">{{ stats.mastered }}</p>
+                <p class="text-xs text-gray-400 mt-1">/ {{ stats.total }} 词</p>
+            </div>
+            <div class="text-5xl">✨</div>
+        </div>
+    </div>
+    
+    <div class="stat-card fade-in">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-gray-500 text-sm">学习中</p>
+                <p class="text-3xl font-bold text-blue-500">{{ stats.learning }}</p>
+                <p class="text-xs text-gray-400 mt-1">个单词</p>
+            </div>
+            <div class="text-5xl">📖</div>
+        </div>
+    </div>
+    
+    <div class="stat-card fade-in">
+        <div class="flex items-center justify-between">
+            <div>
+                <p class="text-gray-500 text-sm">今日待复习</p>
+                <p class="text-3xl font-bold text-red-500">{{ stats.due_today }}</p>
+                <p class="text-xs text-gray-400 mt-1">个单词</p>
+            </div>
+            <div class="text-5xl">⏰</div>
+        </div>
+    </div>
+</div>
+
+<!-- 技能练习概览 -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+    <a href="{{ url_for('speaking') }}" class="card p-4 hover:shadow-lg transition flex items-center gap-3">
+        <div class="text-3xl">🗣️</div>
+        <div>
+            <p class="text-xl font-bold text-indigo-600">{{ speaking_stats.avg }}</p>
+            <p class="text-xs text-gray-500">口语平均分（{{ speaking_stats.total }}次）</p>
+        </div>
+    </a>
+    <a href="{{ url_for('review') }}" class="card p-4 hover:shadow-lg transition flex items-center gap-3">
+        <div class="text-3xl">📕</div>
+        <div>
+            <p class="text-xl font-bold text-red-500">{{ wq_stats.unmastered }}</p>
+            <p class="text-xs text-gray-500">待攻克错题（已掌握{{ wq_stats.mastered }}）</p>
+        </div>
+    </a>
+    <a href="{{ url_for('listening') }}" class="card p-4 hover:shadow-lg transition flex items-center gap-3">
+        <div class="text-3xl">🎧</div>
+        <div>
+            <p class="text-xl font-bold text-orange-500">{{ listening_stats.avg }}</p>
+            <p class="text-xs text-gray-500">听力平均分（{{ listening_stats.total }}次）</p>
+        </div>
+    </a>
+    <a href="{{ url_for('reading') }}" class="card p-4 hover:shadow-lg transition flex items-center gap-3">
+        <div class="text-3xl">📖</div>
+        <div>
+            <p class="text-xl font-bold text-rose-500">{{ reading_stats.accuracy }}%</p>
+            <p class="text-xs text-gray-500">阅读正确率（{{ reading_stats.total }}篇）</p>
+        </div>
+    </a>
+</div>
+
+<!-- 今日行动 + 学习趋势 -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+    <!-- 今日任务 -->
+    <div class="card p-6 lg:col-span-1">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">🎯 今日学习任务</h3>
+
+        <div class="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/70 p-3">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <p class="text-sm font-semibold text-indigo-900">今日建议顺序</p>
+                    <p class="text-[11px] text-indigo-600/80 mt-0.5">按到期复习与错误卡自动排序</p>
+                </div>
+                <a href="{{ smart_plan[0].url }}" class="btn-primary text-xs flex-shrink-0">
+                    {{ '开始选做' if smart_plan[0].optional else '开始第 1 项' }}
+                </a>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mt-2.5">
+                {% for step in smart_plan %}
+                <a href="{{ step.url }}"
+                   class="inline-flex items-center gap-1 rounded-lg bg-white border border-indigo-100 px-2 py-1 text-[11px] text-gray-700 hover:border-indigo-300 transition">
+                    <span class="font-semibold text-indigo-500">{{ loop.index }}</span>
+                    {{ step.icon }} {{ step.title }}
+                    {% if step.optional %}<span class="text-gray-400">（选做）</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="space-y-4">
+            <a href="{{ url_for('vocabulary') }}" class="block group">
+                <div class="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-lg p-4 hover:shadow-md transition">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="font-semibold text-gray-800">📚 复习单词</p>
+                            <p class="text-sm text-gray-500">{{ review_count }} 个单词现在可复习</p>
+                        </div>
+                        <div class="text-indigo-600 group-hover:translate-x-1 transition">→</div>
+                    </div>
+                    <div class="progress-bar mt-3">
+                        {% set pct = (review_count / (stats.total|default(1))) * 100 %}
+                        <div class="progress-fill" style="width: {{ [pct, 100]|min }}%"></div>
+                    </div>
+                </div>
+            </a>
+            
+            <a href="{{ url_for('vocabulary', mode='new') }}" class="block group">
+                <div class="bg-gradient-to-r from-green-50 to-teal-50 rounded-lg p-4 hover:shadow-md transition">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="font-semibold text-gray-800">🆕 学习新词</p>
+                            <p class="text-sm text-gray-500">{{ new_count }} 个新单词</p>
+                        </div>
+                        <div class="text-green-600 group-hover:translate-x-1 transition">→</div>
+                    </div>
+                    <div class="progress-bar mt-3">
+                        <div class="progress-fill" style="width: 30%; background: linear-gradient(90deg, #10b981, #14b8a6);"></div>
+                    </div>
+                </div>
+            </a>
+            
+            <a href="{{ url_for('review') }}" class="block group">
+                <div class="bg-gradient-to-r from-red-50 to-rose-50 rounded-lg p-4 hover:shadow-md transition">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="font-semibold text-gray-800">🔁 错误复盘</p>
+                            <p class="text-sm text-gray-500">
+                                {% if error_review_stats.due %}
+                                {{ error_review_stats.due }} 张错误卡待复盘
+                                {% else %}
+                                暂无到期错误卡
+                                {% endif %}
+                            </p>
+                            <p class="text-xs text-gray-400 mt-1">
+                                口语 / 写作错误自动收集 · 已毕业 {{ error_review_stats.mastered }} 张
+                            </p>
+                        </div>
+                        <div class="text-red-500 group-hover:translate-x-1 transition">→</div>
+                    </div>
+                </div>
+            </a>
+
+            <a href="{{ url_for('listening') }}" class="block group">
+                <div class="bg-gradient-to-r from-orange-50 to-amber-50 rounded-lg p-4 hover:shadow-md transition">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="font-semibold text-gray-800">🎧 听力练习</p>
+                            <p class="text-sm text-gray-500">真题 + 听写训练</p>
+                        </div>
+                        <div class="text-orange-600 group-hover:translate-x-1 transition">→</div>
+                    </div>
+                </div>
+            </a>
+            
+            <a href="{{ url_for('reading') }}" class="block group">
+                <div class="bg-gradient-to-r from-rose-50 to-pink-50 rounded-lg p-4 hover:shadow-md transition">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="font-semibold text-gray-800">📖 阅读训练</p>
+                            <p class="text-sm text-gray-500">精读 + 速度练习</p>
+                        </div>
+                        <div class="text-rose-600 group-hover:translate-x-1 transition">→</div>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <div class="mt-5 pt-4 border-t border-gray-100 text-xs text-gray-400">
+            FSRS + 遗忘曲线学习步（10 分钟 / 1 天 / 3 天）：平均记忆稳定性 {{ fsrs_stats.avg_stability }} 天 · 累计遗忘 {{ fsrs_stats.lapses }} 次
+        </div>
+    </div>
+    
+    <!-- 学习趋势图 -->
+    <div class="card p-6 lg:col-span-2">
+        <h3 class="text-lg font-bold text-gray-800 mb-2">📈 近30天学习趋势</h3>
+        <p class="text-xs text-gray-500 mb-4">单词数按作答次数统计（新词 + 复习）；计划页的“今日复习”按去重单词统计。</p>
+        <canvas id="studyChart" height="120"></canvas>
+    </div>
+</div>
+
+<!-- 未来 7 天复习量预测 -->
+<div class="card p-6 mb-8">
+    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
+        <div>
+            <h3 class="text-lg font-bold text-gray-800">📅 未来 7 天复习量</h3>
+            <p class="text-sm text-gray-500 mt-1">按到期日统计（FSRS + 学习步），提前避开复习高峰</p>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-gray-500">
+            <span class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-indigo-500"></span>单词
+            </span>
+            <span class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span>错误卡
+            </span>
+            <span class="badge bg-gray-100 text-gray-600">共 {{ forecast.total }} 项</span>
+        </div>
+    </div>
+    <p class="text-[11px] text-gray-400 -mt-2 mb-4">
+        「今天」按自然日统计，包含稍后才到点的学习步；上方「现在可复习」只算此刻已到期。
+    </p>
+
+    {% if forecast.total %}
+    <div class="flex items-end gap-2 h-44">
+        {% for day in forecast.days %}
+        <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0">
+            <p class="text-xs font-semibold text-gray-700 mb-1">{{ day.total }}</p>
+            <div class="flex items-end justify-center gap-1 w-full h-28">
+                <div class="w-3.5 bg-indigo-500 rounded-t transition-all"
+                     style="height: {{ day.word_pct }}%" title="单词 {{ day.words }}"></div>
+                <div class="w-3.5 bg-rose-400 rounded-t transition-all"
+                     style="height: {{ day.card_pct }}%" title="错误卡 {{ day.cards }}"></div>
+            </div>
+            <p class="text-xs font-medium text-gray-600 mt-2">{{ day.label }}</p>
+            <p class="text-[10px] text-gray-400">{{ day.date[5:] }}</p>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if forecast.overdue.words or forecast.overdue.cards %}
+    <p class="text-xs text-amber-600 mt-4">
+        ⚠️ 今天包含逾期任务：{{ forecast.overdue.words }} 个单词、{{ forecast.overdue.cards }} 张错误卡，建议优先清理。
+    </p>
+    {% endif %}
+    {% else %}
+    <p class="text-sm text-gray-500 py-6 text-center">未来 7 天没有到期复习任务，可以安心学习新内容。</p>
+    {% endif %}
+</div>
+
+<!-- 词汇掌握程度 + 能力雷达 -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- 掌握进度 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">💡 词汇掌握进度</h3>
+        
+        <div class="relative mb-6">
+            <svg viewBox="0 0 100 100" class="w-40 h-40 mx-auto">
+                <!-- 背景圆环 -->
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#e5e7eb" stroke-width="10"/>
+                <!-- 进度圆环 -->
+                <circle cx="50" cy="50" r="42" fill="none" 
+                        stroke="url(#gradient)" stroke-width="10"
+                        stroke-linecap="round"
+                        stroke-dasharray="264" 
+                        stroke-dashoffset="{{ 264 - (stats.progress / 100 * 264)|round }}"/>
+                <defs>
+                    <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#667eea"/>
+                        <stop offset="100%" stop-color="#764ba2"/>
+                    </linearGradient>
+                </defs>
+                <text x="50" y="48" text-anchor="middle" 
+                      class="text-2xl font-bold" fill="#1f2937" font-size="18">
+                    {{ stats.progress }}%
+                </text>
+                <text x="50" y="62" text-anchor="middle" 
+                      fill="#6b7280" font-size="8">
+                    已掌握
+                </text>
+            </svg>
+        </div>
+        
+        <div class="grid grid-cols-3 gap-4 text-center">
+            <div>
+                <p class="text-2xl font-bold text-green-500">{{ stats.mastered }}</p>
+                <p class="text-xs text-gray-500">已掌握</p>
+            </div>
+            <div>
+                <p class="text-2xl font-bold text-blue-500">{{ stats.learning }}</p>
+                <p class="text-xs text-gray-500">学习中</p>
+            </div>
+            <div>
+                <p class="text-2xl font-bold text-gray-400">{{ stats.total - stats.learned }}</p>
+                <p class="text-xs text-gray-500">未开始</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 能力雷达图 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">🎯 能力雷达图</h3>
+        <canvas id="radarChart" height="200"></canvas>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 学习趋势折线图
+const chartData = {{ chart_data|safe }};
+const ctx = document.getElementById('studyChart').getContext('2d');
+
+new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: chartData.map(d => d.date),
+        datasets: [
+            {
+                label: '学习时长 (分钟，估算)',
+                data: chartData.map(d => d.minutes),
+                borderColor: '#667eea',
+                backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                fill: true,
+                tension: 0.4,
+                yAxisID: 'y'
+            },
+            {
+                label: '学习词次（新词+复习作答）',
+                data: chartData.map(d => d.words),
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                fill: true,
+                tension: 0.4,
+                yAxisID: 'y1'
+            }
+        ]
+    },
+    options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'top' } },
+        scales: {
+            y: { type: 'linear', position: 'left', title: { display: true, text: '分钟' } },
+            y1: { type: 'linear', position: 'right', title: { display: true, text: '单词数' }, grid: { drawOnChartArea: false } }
+        }
+    }
+});
+
+// 能力雷达图
+const radarCtx = document.getElementById('radarChart').getContext('2d');
+new Chart(radarCtx, {
+    type: 'radar',
+    data: {
+        labels: ['词汇', '听力', '阅读', '写作', '语法', '口语'],
+        datasets: [{
+            label: '当前水平',
+            data: [
+                Math.min({{ stats.progress }}, 100),
+                60,  // 听力占位
+                55,  // 阅读占位
+                40,  // 写作占位
+                50,  // 语法占位
+                45   // 口语占位
+            ],
+            backgroundColor: 'rgba(102, 126, 234, 0.2)',
+            borderColor: '#667eea',
+            borderWidth: 2,
+            pointBackgroundColor: '#667eea'
+        }]
+    },
+    options: {
+        scales: { r: { beginAtZero: true, max: 100 } }
+    }
+});
+</script>
+{% endblock %}

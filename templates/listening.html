@@ -1,0 +1,830 @@
+{% extends "base.html" %}
+{% block title %}听力练习{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">🎧 听力练习</h2>
+    <p class="text-white/80 mt-2">真人语音音频 · 逐句精听 · 理解题 + 听写</p>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <!-- 材料列表 -->
+    <div class="space-y-4">
+        <div class="card p-5">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="font-bold text-gray-800">📚 听力材料</h3>
+                <span class="text-xs text-gray-400" id="materialCount"></span>
+            </div>
+            <button type="button" onclick="generateAIContent()" id="aiListenBtn"
+                    class="w-full mb-2 px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition">
+                ✨ AI 生成一段（当前等级）
+            </button>
+            <p id="aiListenMsg" class="hidden text-xs text-gray-500 mb-2"></p>
+            <p id="aiListenStats" class="text-[11px] text-gray-400 mb-2">AI 内容统计加载中…</p>
+            <input id="materialSearch" type="text" placeholder="搜索标题或话题…"
+                   class="w-full border rounded-lg px-3 py-1.5 text-sm mb-2"
+                   oninput="renderMaterialList()">
+            <div class="flex flex-wrap gap-1.5 mb-2" id="materialFilters"></div>
+            <div class="space-y-2 max-h-[560px] overflow-y-auto pr-1" id="materialList">
+                <p class="text-sm text-gray-400 text-center py-6">加载中...</p>
+            </div>
+        </div>
+
+        <div class="card p-5">
+            <h3 class="font-bold text-gray-800 mb-3">📊 练习统计</h3>
+            <div class="grid grid-cols-2 gap-2 text-center">
+                <div class="bg-indigo-50 rounded p-3">
+                    <p class="text-xl font-bold text-indigo-600" id="lsTotal">0</p>
+                    <p class="text-xs text-gray-500">练习次数</p>
+                </div>
+                <div class="bg-green-50 rounded p-3">
+                    <p class="text-xl font-bold text-green-600" id="lsAvg">0</p>
+                    <p class="text-xs text-gray-500">平均分</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 练习区 -->
+    <div class="lg:col-span-3 space-y-6">
+        <div class="card p-6">
+            <div id="listenEmpty" class="text-center py-16 text-gray-400">
+                <div class="text-6xl mb-4">🎧</div>
+                <p class="text-lg">从左侧选择一篇听力材料</p>
+                <p class="text-sm mt-2">所有音频均为真人语音，可逐句精听</p>
+            </div>
+
+            <div id="listenArea" class="hidden">
+                <div class="flex items-start justify-between mb-4 pb-4 border-b">
+                    <div>
+                        <h3 id="listenTitle" class="text-xl font-bold text-gray-800"></h3>
+                        <p id="listenMeta" class="text-sm text-gray-500 mt-1"></p>
+                    </div>
+                    <span class="badge bg-indigo-100 text-indigo-700" id="listenAccent"></span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 mb-4">
+                    <button id="fbUp" onclick="sendFeedback(1)" class="hidden px-2 py-1 rounded text-xs border bg-white text-gray-600">👍 有用</button>
+                    <button id="fbDown" onclick="sendFeedback(-1)" class="hidden px-2 py-1 rounded text-xs border bg-white text-gray-600">👎 没用</button>
+                    <button id="fbFav" onclick="toggleFavorite()" class="hidden px-2 py-1 rounded text-xs border bg-white text-gray-600">⭐ 收藏</button>
+                    <button onclick="generateAIContent()" class="px-2 py-1 rounded text-xs border bg-indigo-50 text-indigo-700">🔄 换一段</button>
+                    <span id="fbMsg" class="text-xs text-gray-400"></span>
+                </div>
+
+                <!-- 播放器 -->
+                <div class="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-xl p-5 mb-5">
+                    <div class="flex items-center gap-4 mb-3">
+                        <button onclick="toggleFull()" id="playBtn"
+                                class="w-12 h-12 rounded-full bg-indigo-600 text-white text-xl hover:bg-indigo-700 transition flex items-center justify-center">
+                            ▶
+                        </button>
+                        <div class="flex-1">
+                            <div class="h-2 bg-white rounded-full overflow-hidden cursor-pointer" onclick="seek(event)">
+                                <div id="progressBar" class="h-full bg-indigo-500 transition-all" style="width:0%"></div>
+                            </div>
+                            <div class="flex justify-between text-xs text-gray-500 mt-1">
+                                <span id="curTime">00:00</span>
+                                <span id="durTime">00:00</span>
+                            </div>
+                        </div>
+                        <button onclick="toggleLoop()" id="loopBtn"
+                                class="px-3 py-1.5 rounded-lg bg-white text-xs text-gray-600 border">
+                            🔁 单句循环
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs text-gray-500">倍速:</span>
+                        <button onclick="setRate(0.75)" class="rate-btn px-2 py-1 rounded text-xs bg-white border" data-rate="0.75">0.75x</button>
+                        <button onclick="setRate(1)" class="rate-btn px-2 py-1 rounded text-xs bg-indigo-500 text-white" data-rate="1">1.0x</button>
+                        <button onclick="setRate(1.25)" class="rate-btn px-2 py-1 rounded text-xs bg-white border" data-rate="1.25">1.25x</button>
+                        <span class="text-xs text-gray-500 ml-3" id="playingHint">点击播放整篇</span>
+                    </div>
+                </div>
+
+                <!-- 逐句精听 -->
+                <p class="text-sm font-semibold text-gray-700 mb-2">🎯 逐句精听</p>
+                <div id="sentenceList" class="space-y-2 mb-5"></div>
+
+                <!-- 理解题 -->
+                <div class="pt-4 border-t">
+                    <div class="flex items-center justify-between mb-3">
+                        <p class="font-semibold text-gray-800">❓ 理解题</p>
+                        <span class="text-xs text-gray-500" id="quizProgress">0 / 0</span>
+                    </div>
+                    <div id="quizList" class="space-y-3"></div>
+                    <div id="quizResult" class="hidden mt-4"></div>
+                </div>
+
+                <!-- 听写 -->
+                <div class="pt-4 border-t mt-5">
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="font-semibold text-gray-800">✍️ 听写训练</p>
+                        <button onclick="showScript()" class="text-xs text-indigo-600 underline">显示原文</button>
+                    </div>
+                    <textarea id="dictationInput"
+                              class="w-full border-2 border-gray-200 rounded-lg p-4 min-h-[110px] focus:border-indigo-400 focus:outline-none"
+                              placeholder="听完后输入你听到的内容，提交后按{{ '字' if language == 'ja' else '词' }}比对"></textarea>
+                    <div class="flex gap-3 mt-3 items-center">
+                        <button onclick="checkDictation()" class="btn-primary text-sm">✅ 提交听写</button>
+                        <button onclick="replayForDictation()" class="btn-secondary text-sm">🔁 再听一遍</button>
+                        <span class="text-xs text-gray-500 ml-auto" id="dictWordCount">0 {{ '字' if language == 'ja' else '词' }}</span>
+                    </div>
+                    <div id="dictResult" class="hidden mt-4"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 真实场景资源库 -->
+<div class="mt-6 card p-6">
+    <div class="flex items-start justify-between flex-wrap gap-3 mb-4">
+        <div>
+            <h3 class="font-bold text-gray-800 text-lg">🌐 真实场景资源库</h3>
+            <p class="text-sm text-gray-500 mt-1">
+                已实测网络可达性：<span class="text-green-600 font-medium">🟢 国内直连</span> 可直接打开，
+                <span class="text-amber-600 font-medium">🟠 需科学上网</span> 需代理访问
+            </p>
+        </div>
+        <span class="badge bg-indigo-100 text-indigo-700" id="resCount"></span>
+    </div>
+    <div class="flex flex-wrap gap-2 mb-4" id="resFilters"></div>
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="resList">
+        <p class="text-sm text-gray-400 col-span-full text-center py-6">加载中...</p>
+    </div>
+</div>
+
+<audio id="player" preload="none"></audio>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const IS_JA = {{ 'true' if language == 'ja' else 'false' }};
+const UNIT = IS_JA ? '字' : '词';
+const TTS_LANG = '{{ lang_code }}';
+let materials = [];
+let current = null;
+let answered = {};
+let quizSelections = {};
+let loopOne = false;
+let playRate = 1;
+
+const player = document.getElementById('player');
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function ttsUrl(text) {
+    return '/api/tts?text=' + encodeURIComponent(text) + '&lang=' + encodeURIComponent(TTS_LANG);
+}
+
+// ---------- 材料列表 ----------
+let materialFilter = '全部';
+
+function loadMaterials() {
+    return Promise.all([
+        fetch('/api/listening/materials').then(r => r.json()).catch(() => ({ items: [] })),
+        fetch('/api/ai/content/list?kind=listening').then(r => r.json()).catch(() => ({ items: [] })),
+    ])
+        .then(([fixed, ai]) => {
+            const aiItems = (ai.items || []).map(m => ({
+                ...m, ai: true, topic: m.category || 'AI 生成', accent: 'AI 语音',
+            }));
+            materials = (fixed.items || []).concat(aiItems);
+            renderMaterialFilters();
+            renderMaterialList();
+        })
+        .catch(() => {
+            document.getElementById('materialList').innerHTML =
+                '<p class="text-sm text-red-400 text-center py-6">加载失败</p>';
+        });
+}
+
+// ---------- AI 使用统计 ----------
+function loadAIContentStats() {
+    fetch('/api/ai/content/stats')
+        .then(r => r.json())
+        .then(d => {
+            const s = (d.stats || {}).listening || {};
+            const el = document.getElementById('aiListenStats');
+            if (!s.generated) {
+                el.textContent = 'AI 内容：尚未生成听力材料';
+                return;
+            }
+            const rec = s.recommendation
+                ? ` · 建议${s.recommendation.mode === 'harder' ? '提高' : '降低'}难度`
+                : '';
+            el.textContent = `AI 内容：已生成 ${s.generated} 段 · 已练 ${s.practiced} 次 · 平均正确率 ${s.accuracy}%${rec}`;
+        })
+        .catch(() => {});
+}
+
+// ---------- AI 生成 ----------
+function generateAIContent() {
+    const btn = document.getElementById('aiListenBtn');
+    const msg = document.getElementById('aiListenMsg');
+    btn.disabled = true;
+    btn.textContent = 'AI 正在生成，约需 10-30 秒…';
+    msg.className = 'text-xs text-gray-500 mb-2';
+    msg.textContent = '正在按当前等级生成听力材料…';
+    msg.classList.remove('hidden');
+
+    fetch('/api/ai/content/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'listening' })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '生成失败');
+            msg.className = 'text-xs text-green-600 mb-2';
+            msg.textContent = '已生成：' + d.item.title
+                + (d.item.adaptation ? ' · ' + d.item.adaptation.label : '');
+            loadAIContentStats();
+            return loadMaterials().then(() => loadMaterial(d.item.id));
+        })
+        .catch(err => {
+            msg.className = 'text-xs text-red-500 mb-2';
+            msg.textContent = (err.message || '生成失败') + '，仍可选择现有材料';
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.textContent = '✨ AI 生成一段（当前等级）';
+        });
+}
+
+function renderMaterialFilters() {
+    const levels = ['全部', ...Array.from(new Set(materials.map(m => m.level)))];
+    document.getElementById('materialFilters').innerHTML = levels.map(l => {
+        const on = l === materialFilter;
+        return `<button onclick="setMaterialFilter('${l}')"
+                    class="px-2 py-0.5 rounded text-[11px] border transition
+                           ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200'}">
+                    ${l}
+                </button>`;
+    }).join('');
+}
+
+function setMaterialFilter(l) {
+    materialFilter = l;
+    renderMaterialFilters();
+    renderMaterialList();
+}
+
+function renderMaterialList() {
+    const kw = (document.getElementById('materialSearch').value || '').trim().toLowerCase();
+    const list = materials.filter(m => {
+        if (materialFilter !== '全部' && m.level !== materialFilter) return false;
+        if (!kw) return true;
+        return (m.title + ' ' + m.topic + ' ' + m.level).toLowerCase().includes(kw);
+    });
+    document.getElementById('materialCount').textContent = `${list.length} / ${materials.length}`;
+    if (!list.length) {
+        document.getElementById('materialList').innerHTML =
+            '<p class="text-sm text-gray-400 text-center py-6">没有匹配的材料</p>';
+        return;
+    }
+    document.getElementById('materialList').innerHTML = list.map(m => `
+        <div class="border rounded-lg p-3 hover:bg-indigo-50 cursor-pointer transition"
+             onclick="loadMaterial('${m.id}')">
+            <div class="flex items-start justify-between gap-2">
+                <p class="font-medium text-sm text-gray-800">
+                    ${m.favorite ? '<span class="text-yellow-500">⭐</span> ' : ''}${escapeHtml(m.title)}
+                </p>
+                <span class="badge ${m.ai ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'} flex-shrink-0">
+                    ${m.ai ? 'AI' : escapeHtml(m.level)}
+                </span>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">${escapeHtml(m.topic)} · ${m.sentence_count} 句 · ${escapeHtml(m.accent || '')}${m.practice_count ? ' · 已练 ' + m.practice_count + ' 次' : ''}</p>
+        </div>`).join('');
+}
+
+function loadMaterial(id) {
+    const isAI = String(id).startsWith('ai:');
+    const url = isAI
+        ? `/api/ai/content/${encodeURIComponent(String(id).slice(3))}`
+        : `/api/listening/material/${encodeURIComponent(id)}`;
+
+    fetch(url)
+        .then(r => r.json())
+        .then(m => {
+            if (m.error || m.success === false) throw new Error(m.error || '加载失败');
+            openMaterial(m);
+        })
+        .catch(() => alert('材料加载失败，请重试'));
+}
+
+// AI 材料没有预生成音频，用 edge-tts 按句合成
+function isAIMaterial() {
+    return !(current && current.audio && current.audio.full);
+}
+
+function sentenceSrc(m, i) {
+    if (m.audio && m.audio.sentences && m.audio.sentences[i]) return m.audio.sentences[i];
+    return ttsUrl(m.sentences[i]);
+}
+
+function playSentence(i) {
+    if (!current || !current.sentences[i]) return;
+    player.pause();
+    player.src = sentenceSrc(current, i);
+    player.dataset.sentence = i;
+    player.dataset.aiIndex = i;
+    player.playbackRate = playRate;
+    player.play();
+    document.getElementById('playingHint').textContent = `正在播放第 ${i + 1} 句`;
+}
+
+function openMaterial(m) {
+    current = m;
+    answered = {};
+    loopOne = false;
+    playRate = 1;
+    document.getElementById('listenEmpty').classList.add('hidden');
+    document.getElementById('listenArea').classList.remove('hidden');
+
+    document.getElementById('listenTitle').textContent = m.title;
+    document.getElementById('listenMeta').textContent =
+        `${m.topic} · ${m.sentences.length} 句 · ${m.level}`;
+    document.getElementById('listenAccent').textContent = m.accent || '';
+    updateFeedbackBar(m);
+
+    player.pause();
+    player.dataset.aiIndex = '';
+    player.dataset.sentence = '';
+    player.src = isAIMaterial() ? sentenceSrc(m, 0) : m.audio.full;
+    player.playbackRate = 1;
+    updatePlayBtn(false);
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('curTime').textContent = '00:00';
+    document.getElementById('playingHint').textContent =
+        isAIMaterial() ? 'AI 材料：点击播放会逐句连续朗读' : '点击播放整篇';
+
+    renderSentences(m);
+    renderQuiz(m);
+    document.getElementById('dictationInput').value = '';
+    document.getElementById('dictResult').classList.add('hidden');
+    document.getElementById('dictWordCount').textContent = '0 ' + UNIT;
+    document.getElementById('quizResult').classList.add('hidden');
+}
+
+// ---------- AI 内容反馈 / 收藏 ----------
+let fbState = { id: null, feedback: 0, favorite: 0, isAI: false };
+
+function updateFeedbackBar(m) {
+    fbState = {
+        id: m.id,
+        feedback: m.feedback || 0,
+        favorite: m.favorite || 0,
+        isAI: String(m.id || '').startsWith('ai:'),
+    };
+    document.getElementById('fbMsg').textContent = fbState.isAI
+        ? '' : '非 AI 内容，可点「换一段」生成新材料';
+    renderFeedbackState();
+}
+
+function renderFeedbackState() {
+    const up = document.getElementById('fbUp');
+    const down = document.getElementById('fbDown');
+    const fav = document.getElementById('fbFav');
+    up.className = 'px-2 py-1 rounded text-xs border ' + (fbState.feedback === 1
+        ? 'bg-green-100 border-green-300 text-green-700' : 'bg-white text-gray-600');
+    down.className = 'px-2 py-1 rounded text-xs border ' + (fbState.feedback === -1
+        ? 'bg-red-100 border-red-300 text-red-600' : 'bg-white text-gray-600');
+    fav.className = 'px-2 py-1 rounded text-xs border ' + (fbState.favorite
+        ? 'bg-yellow-100 border-yellow-300 text-yellow-700' : 'bg-white text-gray-600');
+    fav.textContent = fbState.favorite ? '⭐ 已收藏' : '⭐ 收藏';
+    if (!fbState.isAI) {
+        [up, down, fav].forEach(el => el.classList.add('hidden'));
+    }
+}
+
+function sendFeedback(value) {
+    if (!fbState.isAI) return;
+    postFeedback({ feedback: fbState.feedback === value ? 0 : value });
+}
+
+function toggleFavorite() {
+    if (!fbState.isAI) return;
+    postFeedback({ favorite: fbState.favorite ? 0 : 1 });
+}
+
+function postFeedback(patch) {
+    fetch('/api/ai/content/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: fbState.id, ...patch })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '保存失败');
+            fbState.feedback = d.feedback;
+            fbState.favorite = d.favorite;
+            renderFeedbackState();
+            document.getElementById('fbMsg').textContent = '已保存反馈';
+            const item = materials.find(x => x.id === fbState.id);
+            if (item) {
+                item.feedback = d.feedback;
+                item.favorite = d.favorite;
+                renderMaterialList();
+            }
+        })
+        .catch(e => {
+            document.getElementById('fbMsg').textContent = '反馈失败：' + e.message;
+        });
+}
+
+// ---------- 播放控制 ----------
+function toggleFull() {
+    if (!current) return;
+
+    if (isAIMaterial()) {
+        if (!player.paused) {
+            player.pause();
+            return;
+        }
+        playSentence(Number(player.dataset.aiIndex || 0));
+        return;
+    }
+
+    if (player.dataset.sentence !== '' && player.dataset.sentence !== undefined) {
+        player.src = current.audio.full;
+        player.dataset.sentence = '';
+    }
+    if (player.paused) {
+        player.play();
+        document.getElementById('playingHint').textContent = '正在播放整篇';
+    } else {
+        player.pause();
+    }
+}
+
+function updatePlayBtn(playing) {
+    document.getElementById('playBtn').textContent = playing ? '❚❚' : '▶';
+}
+
+player.addEventListener('play', () => updatePlayBtn(true));
+player.addEventListener('pause', () => updatePlayBtn(false));
+player.addEventListener('timeupdate', () => {
+    const pct = player.duration ? (player.currentTime / player.duration * 100) : 0;
+    document.getElementById('progressBar').style.width = pct + '%';
+    document.getElementById('curTime').textContent = fmt(player.currentTime);
+    document.getElementById('durTime').textContent = fmt(player.duration || 0);
+});
+player.addEventListener('loadedmetadata', () => {
+    document.getElementById('durTime').textContent = fmt(player.duration || 0);
+});
+player.addEventListener('ended', () => {
+    if (isAIMaterial() && current) {
+        const i = Number(player.dataset.aiIndex || 0);
+        if (i + 1 < current.sentences.length) {
+            playSentence(i + 1);
+            return;
+        }
+        player.dataset.aiIndex = '';
+        updatePlayBtn(false);
+        document.getElementById('playingHint').textContent = '播放完毕';
+        return;
+    }
+    if (loopOne && player.dataset.sentence !== '' && player.dataset.sentence !== undefined) {
+        player.currentTime = 0;
+        player.play();
+    } else {
+        updatePlayBtn(false);
+    }
+});
+
+function fmt(s) {
+    if (!isFinite(s)) return '00:00';
+    const m = String(Math.floor(s / 60)).padStart(2, '0');
+    const sec = String(Math.floor(s % 60)).padStart(2, '0');
+    return `${m}:${sec}`;
+}
+
+function seek(e) {
+    if (!player.duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = (e.clientX - rect.left) / rect.width;
+    player.currentTime = Math.max(0, Math.min(player.duration, ratio * player.duration));
+}
+
+function setRate(rate) {
+    playRate = rate;
+    player.playbackRate = rate;
+    document.querySelectorAll('.rate-btn').forEach(b => {
+        const active = Number(b.dataset.rate) === rate;
+        b.className = 'rate-btn px-2 py-1 rounded text-xs ' +
+            (active ? 'bg-indigo-500 text-white' : 'bg-white border');
+    });
+}
+
+function toggleLoop() {
+    loopOne = !loopOne;
+    const btn = document.getElementById('loopBtn');
+    btn.className = 'px-3 py-1.5 rounded-lg text-xs border ' +
+        (loopOne ? 'bg-indigo-500 text-white' : 'bg-white text-gray-600');
+    btn.textContent = loopOne ? '🔁 循环中' : '🔁 单句循环';
+}
+
+// ---------- 逐句 ----------
+function renderSentences(m) {
+    document.getElementById('sentenceList').innerHTML = m.sentences.map((s, i) => `
+        <div class="flex items-center gap-3 p-2.5 bg-gray-50 rounded-lg hover:bg-indigo-50 transition group">
+            <span class="text-xs text-gray-400 w-5 text-center">${i + 1}</span>
+            <button onclick="playSentence(${i})"
+                    class="w-8 h-8 rounded-full bg-indigo-500 text-white text-xs flex-shrink-0 hover:bg-indigo-600">▶</button>
+            <p class="text-sm text-gray-600 flex-1 blur-sm group-hover:blur-none transition select-none">${escapeHtml(s)}</p>
+            <span class="text-xs text-gray-400 opacity-0 group-hover:opacity-100">悬停显示文字</span>
+        </div>`).join('');
+}
+
+// ---------- 理解题 ----------
+function renderQuiz(m) {
+    answered = {};
+    quizSelections = {};
+    document.getElementById('quizProgress').textContent = `0 / ${m.questions.length}`;
+    document.getElementById('quizList').innerHTML = m.questions.map((q, qi) => `
+        <div class="bg-gray-50 rounded-lg p-4">
+            <p class="font-medium text-gray-800 mb-2 text-sm">${qi + 1}. ${escapeHtml(q.q)}</p>
+            <div class="space-y-1.5">
+                ${q.options.map((opt, oi) => `
+                    <label class="flex items-center gap-2 p-1.5 rounded hover:bg-white cursor-pointer text-sm">
+                        <input type="radio" name="lq${qi}" onchange="answerQuiz(${qi}, ${oi}, ${q.answer})">
+                        <span>${String.fromCharCode(65 + oi)}. ${escapeHtml(opt)}</span>
+                    </label>`).join('')}
+            </div>
+            <p id="lqr${qi}" class="mt-2 text-xs hidden"></p>
+        </div>`).join('');
+}
+
+function answerQuiz(qi, selected, correct) {
+    if (answered.hasOwnProperty(qi)) return;
+    answered[qi] = selected === correct;
+    quizSelections[qi] = selected;
+    document.querySelectorAll(`input[name="lq${qi}"]`).forEach(el => { el.disabled = true; });
+
+    const el = document.getElementById(`lqr${qi}`);
+    el.classList.remove('hidden');
+    el.className = 'mt-2 text-xs ' + (selected === correct ? 'text-green-600' : 'text-red-600');
+    el.textContent = selected === correct
+        ? '✅ 正确'
+        : `❌ 错误，正确答案是 ${String.fromCharCode(65 + correct)}`;
+
+    const done = Object.keys(answered).length;
+    const total = current.questions.length;
+    document.getElementById('quizProgress').textContent = `${done} / ${total}`;
+
+    if (done === total) {
+        const right = Object.values(answered).filter(Boolean).length;
+        const score = Math.round(right / total * 100);
+
+        const box = document.getElementById('quizResult');
+        box.classList.remove('hidden');
+        box.innerHTML = `
+            <div class="bg-${score >= 80 ? 'green' : score >= 60 ? 'yellow' : 'red'}-50 border rounded-lg p-4">
+                <p class="font-bold text-sm">得分 ${score} 分（${right}/${total}）</p>
+                <p class="text-xs text-gray-500 mt-1">${score >= 80 ? '🎉 理解得很好！' : score >= 60 ? '💪 再听一遍会更好' : '📚 建议先看原文精读，再重新听'}</p>
+            </div>`;
+
+        saveRecord(score, total, right);
+    }
+}
+
+function saveRecord(score, total, right) {
+    const wrongAnswers = current.questions.map((q, qi) => {
+        const chosen = quizSelections[qi];
+        if (chosen === undefined || chosen === q.answer) return null;
+        return {
+            question: q.q,
+            user_answer: q.options[chosen] || '',
+            correct_answer: q.options[q.answer] || '',
+            options: q.options
+        };
+    }).filter(Boolean);
+
+    fetch('/api/listening/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            script_id: current.id,
+            title: current.title,
+            total_questions: total,
+            correct_count: right,
+            score: score,
+            wrong_answers: wrongAnswers,
+            minutes: 6
+        })
+    }).then(r => r.json()).then(d => {
+        if (d.stats) {
+            document.getElementById('lsTotal').textContent = d.stats.total;
+            document.getElementById('lsAvg').textContent = d.stats.avg;
+        }
+    }).catch(() => {});
+}
+
+// ---------- 听写 ----------
+function replayForDictation() {
+    if (!current) return;
+    if (isAIMaterial()) {
+        playSentence(0);
+        return;
+    }
+    player.pause();
+    player.src = current.audio.full;
+    player.dataset.sentence = '';
+    player.currentTime = 0;
+    player.play();
+}
+
+function showScript() {
+    if (!current) return;
+    if (!confirm('确定查看原文吗？\n\n' + current.sentences.join('\n'))) return;
+    document.getElementById('dictationInput').value = current.sentences.join(IS_JA ? '' : ' ');
+    updateWordCount();
+}
+
+document.addEventListener('input', e => {
+    if (e.target.id === 'dictationInput') updateWordCount();
+});
+
+function updateWordCount() {
+    const v = document.getElementById('dictationInput').value.trim();
+    const n = IS_JA
+        ? v.replace(/[\s、。，．！？!?「」『』（）()・…~～]/g, '').length
+        : (v ? v.split(/\s+/).length : 0);
+    document.getElementById('dictWordCount').textContent = n + ' ' + UNIT;
+}
+
+function lcs(a, b) {
+    const m = a.length, n = b.length;
+    const dp = Array.from({length: m + 1}, () => Array(n + 1).fill(0));
+    for (let i = 1; i <= m; i++)
+        for (let j = 1; j <= n; j++)
+            dp[i][j] = a[i-1] === b[j-1] ? dp[i-1][j-1] + 1 : Math.max(dp[i-1][j], dp[i][j-1]);
+    return dp[m][n];
+}
+
+function checkDictation() {
+    if (!current) return;
+    const input = document.getElementById('dictationInput').value.trim();
+    if (!input) { alert('请先输入你听到的内容'); return; }
+
+    const norm = s => IS_JA
+        ? Array.from(s.replace(/[\s、。，．！？!?「」『』（）()・…~～]/g, ''))
+        : s.toLowerCase().replace(/[^\w\s]/g, ' ').split(/\s+/).filter(Boolean);
+    const userWords = norm(input);
+    const targetWords = norm(current.sentences.join(IS_JA ? '' : ' '));
+    const match = lcs(targetWords, userWords);
+    const score = Math.round(match / targetWords.length * 100);
+
+    const box = document.getElementById('dictResult');
+    box.classList.remove('hidden');
+    const color = score >= 85 ? 'green' : score >= 60 ? 'yellow' : 'red';
+    box.innerHTML = `
+        <div class="bg-${color}-50 border border-${color}-200 rounded-lg p-4">
+            <div class="flex items-center justify-between mb-2">
+                <p class="font-bold text-${color}-700">听写准确率: ${score}%</p>
+                <p class="text-xs text-gray-500">命中 ${match} / ${targetWords.length} ${UNIT}</p>
+            </div>
+            <p class="text-sm text-gray-600">${score >= 85 ? '🎉 非常准确！' : score >= 60 ? '💪 再听一遍补齐遗漏的部分' : '📚 建议先逐句精听'}</p>
+            <div class="mt-3 pt-3 border-t border-${color}-200">
+                <p class="text-xs text-gray-500 mb-1">参考原文:</p>
+                <p class="text-sm text-gray-700 italic">${escapeHtml(current.sentences.join(' '))}</p>
+            </div>
+        </div>`;
+
+    saveRecord(score, targetWords.length, match);
+}
+
+function loadStats() {
+    fetch('/api/listening/stats')
+        .then(r => r.json())
+        .then(d => {
+            document.getElementById('lsTotal').textContent = d.total;
+            document.getElementById('lsAvg').textContent = d.avg;
+        })
+        .catch(() => {});
+}
+
+loadMaterials();
+loadStats();
+loadAIContentStats();
+
+// ---------- 真实场景资源库 ----------
+let resources = [];
+let resCat = '全部';
+let resAccess = 'all';
+
+const CAT_STYLE = {
+    '播客': 'bg-purple-100 text-purple-700',
+    '视频': 'bg-rose-100 text-rose-700',
+    '新闻': 'bg-amber-100 text-amber-700',
+    '课程': 'bg-emerald-100 text-emerald-700',
+    '对话': 'bg-sky-100 text-sky-700',
+};
+const LEVEL_STYLE = {
+    '入门': 'bg-green-50 text-green-600',
+    '初中级': 'bg-green-50 text-green-600',
+    '初级': 'bg-lime-50 text-lime-600',
+    '中级': 'bg-blue-50 text-blue-600',
+    '中高级': 'bg-indigo-50 text-indigo-600',
+    '高级': 'bg-red-50 text-red-600',
+    '全阶段': 'bg-gray-100 text-gray-600',
+};
+
+function loadResources() {
+    fetch('/api/listening/resources')
+        .then(r => r.json())
+        .then(d => {
+            resources = d.items || [];
+            renderResFilters();
+            renderResources();
+        })
+        .catch(() => {
+            document.getElementById('resList').innerHTML =
+                '<p class="text-sm text-red-400 col-span-full text-center py-6">加载失败</p>';
+        });
+}
+
+function renderResFilters() {
+    const cats = ['全部', ...Array.from(new Set(resources.map(r => r.category)))];
+    const accessFilters = [
+        ['all', '🌐 全部网络'],
+        ['direct', '🟢 国内直连'],
+        ['proxy', '🟠 需科学上网'],
+    ];
+    const catHtml = cats.map(c => {
+        const on = c === resCat;
+        return `<button onclick="filterRes('${c}')"
+                    class="px-3 py-1.5 rounded-full text-xs font-medium border transition
+                           ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:border-indigo-300'}">
+                    ${c}${c === '全部' ? ' ' + resources.length : ''}
+                </button>`;
+    }).join('');
+    const accessHtml = accessFilters.map(([k, label]) => {
+        const on = k === resAccess;
+        return `<button onclick="filterAccess('${k}')"
+                    class="px-3 py-1.5 rounded-full text-xs font-medium border transition
+                           ${on ? 'bg-gray-800 text-white border-gray-800' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'}">
+                    ${label}
+                </button>`;
+    }).join('');
+    document.getElementById('resFilters').innerHTML =
+        `<div class="flex flex-wrap gap-2 w-full">${catHtml}</div>
+         <div class="flex flex-wrap gap-2 w-full pt-1 border-t border-dashed border-gray-100">${accessHtml}</div>`;
+}
+
+function filterRes(cat) {
+    resCat = cat;
+    renderResFilters();
+    renderResources();
+}
+
+function filterAccess(k) {
+    resAccess = k;
+    renderResFilters();
+    renderResources();
+}
+
+function renderResources() {
+    let list = resCat === '全部' ? resources : resources.filter(r => r.category === resCat);
+    if (resAccess !== 'all') list = list.filter(r => r.access === resAccess);
+    document.getElementById('resCount').textContent = `${list.length} 个资源`;
+    const box = document.getElementById('resList');
+
+    if (!list.length) {
+        box.innerHTML = '<p class="text-sm text-gray-400 col-span-full text-center py-6">暂无符合条件的资源</p>';
+        return;
+    }
+
+    box.innerHTML = list.map(r => {
+        const isProxy = r.access === 'proxy';
+        return `
+        <a href="${r.url}" target="_blank" rel="noopener noreferrer"
+           class="block border rounded-xl p-4 hover:shadow-md transition group bg-white
+                  ${isProxy ? 'border-amber-200 hover:border-amber-400' : 'border-gray-200 hover:border-indigo-400'}">
+            <div class="flex items-center gap-1.5 mb-2 flex-wrap">
+                <span class="badge ${CAT_STYLE[r.category] || 'bg-gray-100 text-gray-600'}">${r.category}</span>
+                <span class="badge ${LEVEL_STYLE[r.level] || 'bg-gray-100 text-gray-600'}">${r.level}</span>
+                <span class="badge ${isProxy ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}">
+                    ${isProxy ? '🟠 需科学上网' : '🟢 国内直连'}
+                </span>
+                <span class="text-xs text-gray-400 ml-auto group-hover:text-indigo-500">打开 ↗</span>
+            </div>
+            <p class="font-semibold text-sm text-gray-800 group-hover:text-indigo-600 leading-snug">${r.title}</p>
+            <p class="text-xs text-gray-500 mt-1.5 leading-relaxed line-clamp-2">${r.desc}</p>
+            <div class="flex flex-wrap gap-1 mt-2.5">
+                ${(r.tags || []).map(t => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">${t}</span>`).join('')}
+            </div>
+            <p class="text-[11px] text-gray-400 mt-2.5 pt-2 border-t border-gray-100">来源：${r.source}</p>
+        </a>`;
+    }).join('');
+}
+
+loadResources();
+</script>
+{% endblock %}

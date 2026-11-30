@@ -1,0 +1,341 @@
+{% extends "base.html" %}
+{% block title %}错题本{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">📕 错题本</h2>
+    <p class="text-white/80 mt-2">考试错题自动归档 · 重做巩固 · 彻底掌握</p>
+</div>
+
+<!-- 统计 -->
+<div class="grid grid-cols-3 gap-4 mb-6">
+    <div class="stat-card text-center">
+        <p class="text-3xl font-bold text-red-500" id="statUnmastered">{{ wq_stats.unmastered }}</p>
+        <p class="text-xs text-gray-500 mt-1">待攻克</p>
+    </div>
+    <div class="stat-card text-center">
+        <p class="text-3xl font-bold text-green-500" id="statMastered">{{ wq_stats.mastered }}</p>
+        <p class="text-xs text-gray-500 mt-1">已掌握</p>
+    </div>
+    <div class="stat-card text-center">
+        <p class="text-3xl font-bold text-indigo-500" id="statTotal">{{ wq_stats.total }}</p>
+        <p class="text-xs text-gray-500 mt-1">累计错题</p>
+    </div>
+</div>
+
+<!-- 错误复盘（口语 / 写作自动生成） -->
+<div class="card p-6 mb-6">
+    <div class="flex items-start justify-between mb-4">
+        <div>
+            <h3 class="text-lg font-bold text-gray-800">🔁 错误复盘</h3>
+            <p class="text-xs text-gray-500 mt-1">口语、写作、阅读、听力中的错误会自动生成复习卡，次日进入队列，连续答对 3 次后毕业</p>
+        </div>
+        <span class="badge bg-red-100 text-red-700" id="errorDueBadge">检测中</span>
+    </div>
+    <div id="errorReviewBody">
+        <p class="text-sm text-gray-400">加载中...</p>
+    </div>
+</div>
+
+<!-- 模式切换 -->
+<div class="flex gap-2 mb-4">
+    <button onclick="switchTab('practice')" id="tabPractice" class="btn-primary text-sm">🎯 重做模式</button>
+    <button onclick="switchTab('list')" id="tabList" class="btn-secondary text-sm">📋 列表模式</button>
+</div>
+
+<!-- 重做模式 -->
+<div id="practiceView" class="card p-6">
+    {% if wrong_list %}
+    <div class="flex items-center justify-between mb-4 pb-4 border-b">
+        <span class="text-sm text-gray-500">共 {{ wrong_list|length }} 道待攻克错题</span>
+        <span class="text-sm text-gray-500">第 <span id="pqIdx">1</span> / {{ wrong_list|length }} 题</span>
+    </div>
+
+    <div id="practiceCard">
+        <div class="bg-indigo-50 rounded-xl p-6 text-center mb-5">
+            <p class="text-3xl font-bold text-gray-800" id="pqWord"></p>
+            <p class="text-gray-500 mt-2" id="pqPhonetic"></p>
+        </div>
+        <p class="text-sm text-gray-600 mb-3" id="pqQuestion"></p>
+        <div class="space-y-3" id="pqOptions"></div>
+        <div id="pqFeedback" class="hidden mt-4 p-4 rounded-lg"></div>
+
+        <div class="flex justify-between mt-6">
+            <button onclick="nextPractice()" class="btn-secondary text-sm">跳过 →</button>
+            <button onclick="markMatched()" class="btn-primary text-sm" id="masterBtn" disabled>
+                ✅ 完全掌握
+            </button>
+        </div>
+    </div>
+
+    <script id="wrongData" type="application/json">{{ wrong_list|tojson }}</script>
+    {% else %}
+    <div class="text-center py-16 text-gray-400">
+        <div class="text-6xl mb-4">🎉</div>
+        <p class="text-lg text-gray-600">还没有错题</p>
+        <p class="text-sm mt-2">去模拟考试检验一下自己吧</p>
+        <a href="{{ url_for('exam') }}" class="btn-primary inline-block mt-6">🎯 开始考试</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- 列表模式 -->
+<div id="listView" class="card p-6 hidden">
+    <div class="flex items-center gap-2 mb-4">
+        <button onclick="loadList(0)" id="btnUnmastered" class="badge bg-red-100 text-red-700 px-3 py-1">待攻克 <span id="tabUnmasteredCount">{{ wq_stats.unmastered }}</span></button>
+        <button onclick="loadList(1)" id="btnMastered" class="badge bg-gray-100 text-gray-600 px-3 py-1">已掌握 <span id="tabMasteredCount">{{ wq_stats.mastered }}</span></button>
+    </div>
+    <div id="listContainer" class="space-y-2 max-h-[600px] overflow-y-auto"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const wrongList = JSON.parse(document.getElementById('wrongData')?.textContent || '[]');
+let pIdx = 0;
+let currentAnswer = null;
+let answered = false;
+
+// ---------- 错误复盘 ----------
+let errorCards = [];
+let errorIdx = 0;
+
+function loadErrorCards() {
+    fetch('/api/review/cards')
+        .then(r => r.json())
+        .then(d => {
+            errorCards = d.items || [];
+            errorIdx = 0;
+            document.getElementById('errorDueBadge').textContent =
+                (d.stats ? d.stats.due : 0) + ' 张待复习';
+            renderErrorCard();
+        })
+        .catch(() => {
+            document.getElementById('errorReviewBody').innerHTML =
+                '<p class="text-sm text-red-400">加载失败</p>';
+        });
+}
+
+function renderErrorCard() {
+    const box = document.getElementById('errorReviewBody');
+    if (!errorCards.length || errorIdx >= errorCards.length) {
+        box.innerHTML = `<p class="text-sm text-gray-500">今日错误复盘已完成。继续练习口语、写作、阅读和听力，系统会自动收集新的错误。</p>`;
+        return;
+    }
+    const c = errorCards[errorIdx];
+    box.innerHTML = `
+        <div class="rounded-xl border p-4">
+            <div class="flex items-center justify-between mb-3 text-xs text-gray-400">
+                <span>${({writing: '写作', speaking: '口语', dialogue: '对话', reading: '阅读', listening: '听力'})[c.source] || '练习'} · 第 ${errorIdx + 1} / ${errorCards.length} 张</span>
+                <span class="truncate max-w-[55%]">${escapeAIHtml(c.source_ref || '')}</span>
+            </div>
+            <p class="text-xs text-gray-500">${c.source === 'reading' || c.source === 'listening' ? '题目' : '错误表达'}</p>
+            <p class="text-lg font-semibold text-red-600 mt-1">${escapeAIHtml(c.front)}</p>
+            <div id="errorAnswer" class="hidden mt-3">
+                <p class="text-xs text-gray-500">${c.source === 'reading' || c.source === 'listening' ? '正确答案' : '正确表达'}</p>
+                <p class="text-lg font-semibold text-green-600 mt-1">${escapeAIHtml(c.back)}</p>
+                ${c.note ? `<p class="text-sm text-gray-500 mt-2">${escapeAIHtml(c.note)}</p>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-2 mt-4">
+                <button onclick="revealErrorCard()" id="errorRevealBtn" class="btn-secondary text-sm">👀 显示答案</button>
+                <button onclick="answerErrorCard(false)" class="btn-secondary text-sm !text-red-600">❌ 没记住</button>
+                <button onclick="answerErrorCard(true)" class="btn-primary text-sm">✅ 记住了</button>
+            </div>
+        </div>`;
+}
+
+function revealErrorCard() {
+    const box = document.getElementById('errorAnswer');
+    if (box) box.classList.remove('hidden');
+    const btn = document.getElementById('errorRevealBtn');
+    if (btn) btn.classList.add('hidden');
+}
+
+function answerErrorCard(correct) {
+    const c = errorCards[errorIdx];
+    if (!c) return;
+    fetch('/api/review/card', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ card_id: c.id, correct: correct })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) {
+                alert(d.error || '提交失败');
+                return;
+            }
+            document.getElementById('errorDueBadge').textContent =
+                d.stats.due + ' 张待复习';
+            errorIdx++;
+            renderErrorCard();
+        })
+        .catch(() => alert('提交失败，请稍后重试'));
+}
+
+// ---------- 重做模式 ----------
+function renderPractice() {
+    if (!wrongList.length) return;
+    if (pIdx >= wrongList.length) pIdx = 0;
+
+    const q = wrongList[pIdx];
+    document.getElementById('pqIdx').textContent = pIdx + 1;
+    document.getElementById('pqWord').textContent = q.word || '';
+    document.getElementById('pqPhonetic').textContent = q.phonetic || '';
+    document.getElementById('pqQuestion').textContent = q.question || '';
+
+    // 以正确答案 + 干扰项构造选项
+    const correct = q.correct_answer;
+    const opts = [correct];
+    // 从其他错题中借干扰项
+    wrongList.forEach(o => {
+        if (o.correct_answer && o.correct_answer !== correct && opts.length < 4 && !opts.includes(o.correct_answer)) {
+            opts.push(o.correct_answer);
+        }
+    });
+    const fallback = ['放弃；抛弃', '抽象的；摘要', '丰富的；充裕的', '加速；促进'];
+    fallback.forEach(f => { if (opts.length < 4 && !opts.includes(f)) opts.push(f); });
+    opts.sort(() => Math.random() - 0.5);
+
+    answered = false;
+    currentAnswer = correct;
+    document.getElementById('masterBtn').disabled = true;
+    document.getElementById('pqFeedback').classList.add('hidden');
+
+    document.getElementById('pqOptions').innerHTML = opts.map((o, i) => `
+        <label class="flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-indigo-50 transition">
+            <input type="radio" name="pq" onchange="checkPractice(this, '${o.replace(/'/g, "\\'")}')">
+            <span class="font-bold">${String.fromCharCode(65 + i)}.</span>
+            <span>${o}</span>
+        </label>
+    `).join('');
+}
+
+function checkPractice(el, opt) {
+    if (answered) return;
+    answered = true;
+    const fb = document.getElementById('pqFeedback');
+    fb.classList.remove('hidden');
+
+    const ok = opt === currentAnswer;
+    if (ok) {
+        fb.className = 'mt-4 p-4 rounded-lg bg-green-50 border border-green-200 text-green-800';
+        fb.innerHTML = '✅ 答对了！点击下方「完全掌握」把它移出错题本';
+        document.getElementById('masterBtn').disabled = false;
+    } else {
+        fb.className = 'mt-4 p-4 rounded-lg bg-red-50 border border-red-200 text-red-800';
+        fb.innerHTML = `❌ 不对哦，正确答案是：<strong>${currentAnswer}</strong>`;
+        document.getElementById('masterBtn').disabled = false;
+    }
+}
+
+function nextPractice() {
+    pIdx++;
+    if (pIdx >= wrongList.length) {
+        alert('🎉 本轮错题已经过了一遍！');
+        pIdx = 0;
+    }
+    renderPractice();
+}
+
+function markMatched() {
+    const q = wrongList[pIdx];
+    fetch(`/api/wrong_questions/${q.id}/master`, { method: 'POST' })
+        .then(r => r.json())
+        .then(d => {
+            updateStats(d.stats);
+            alert('✅ 已移入「已掌握」');
+            location.reload();
+        });
+}
+
+// ---------- 列表模式 ----------
+function switchTab(tab) {
+    const pv = document.getElementById('practiceView');
+    const lv = document.getElementById('listView');
+    const tp = document.getElementById('tabPractice');
+    const tl = document.getElementById('tabList');
+
+    if (tab === 'practice') {
+        pv.classList.remove('hidden');
+        lv.classList.add('hidden');
+        tp.className = 'btn-primary text-sm';
+        tl.className = 'btn-secondary text-sm';
+    } else {
+        pv.classList.add('hidden');
+        lv.classList.remove('hidden');
+        tp.className = 'btn-secondary text-sm';
+        tl.className = 'btn-primary text-sm';
+        loadList(0);
+    }
+}
+
+function loadList(mastered) {
+    fetch(`/api/wrong_questions?mastered=${mastered}`)
+        .then(r => r.json())
+        .then(d => {
+            const box = document.getElementById('listContainer');
+            if (!d.items.length) {
+                box.innerHTML = `<div class="text-center py-10 text-gray-400">暂无记录</div>`;
+                return;
+            }
+            box.innerHTML = d.items.map(q => `
+                <div class="border rounded-lg p-4 ${mastered ? 'bg-gray-50' : 'bg-white'}">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="font-bold text-lg text-gray-800">${escapeAIHtml(q.word || '—')}</span>
+                                <span class="text-xs text-gray-400">${escapeAIHtml(q.phonetic || '')}</span>
+                            </div>
+                            <p class="text-sm text-gray-600">${escapeAIHtml(q.question)}</p>
+                            <div class="text-xs mt-2 space-y-1">
+                                <p><span class="text-gray-500">你的答案:</span> <span class="text-red-600">${escapeAIHtml(q.user_answer)}</span></p>
+                                <p><span class="text-gray-500">正确答案:</span> <span class="text-green-600 font-medium">${escapeAIHtml(q.correct_answer)}</span></p>
+                                <p class="text-gray-400">${escapeAIHtml(q.created_at || '')}</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            <button onclick="explainQ(${q.id})" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">AI 讲解</button>
+                            ${mastered
+                                ? `<button onclick="restoreQ(${q.id})" class="text-xs text-gray-500 hover:text-gray-700">撤销掌握</button>`
+                                : `<button onclick="masterQ(${q.id})" class="text-xs text-green-600 hover:text-green-700 font-medium">标记掌握</button>`}
+                            <button onclick="deleteQ(${q.id})" class="text-xs text-red-400 hover:text-red-600">删除</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        });
+}
+
+function explainQ(id) {
+    showAIExplain({ kind: 'wrong', wrong_id: id, title: '错题 AI 讲解' });
+}
+
+function masterQ(id) {
+    fetch(`/api/wrong_questions/${id}/master`, { method: 'POST' })
+        .then(r => r.json()).then(d => { updateStats(d.stats); loadList(0); });
+}
+function restoreQ(id) {
+    fetch(`/api/wrong_questions/${id}/restore`, { method: 'POST' })
+        .then(r => r.json()).then(d => { updateStats(d.stats); loadList(1); });
+}
+function deleteQ(id) {
+    if (!confirm('确定删除这道错题吗？')) return;
+    fetch(`/api/wrong_questions/${id}`, { method: 'DELETE' })
+        .then(r => r.json()).then(d => { updateStats(d.stats); loadList(0); });
+}
+
+function updateStats(s) {
+    document.getElementById('statUnmastered').textContent = s.unmastered;
+    document.getElementById('statMastered').textContent = s.mastered;
+    document.getElementById('statTotal').textContent = s.total;
+    const a = document.getElementById('tabUnmasteredCount');
+    const b = document.getElementById('tabMasteredCount');
+    if (a) a.textContent = s.unmastered;
+    if (b) b.textContent = s.mastered;
+}
+
+renderPractice();
+loadErrorCards();
+</script>
+{% endblock %}

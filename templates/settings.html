@@ -1,0 +1,918 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h2 class="text-3xl font-bold text-white drop-shadow-lg">⚙️ 系统设置</h2>
+    <p class="text-white/80 mt-2">个性化配置 · 数据管理</p>
+</div>
+
+{% if saved %}
+<div class="card p-4 mb-6 bg-green-50 text-green-700 flex items-center gap-3">
+    <span class="text-2xl">✅</span>
+    <span>设置已保存！</span>
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- 学习语言 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">🌐 学习语言</h3>
+        <p class="text-sm text-gray-500 mb-4">切换语言后，词库、听力、阅读、口语与统计都会独立计算</p>
+
+        <div class="grid grid-cols-2 gap-3">
+            {% for code, info in all_languages.items() %}
+            <button onclick="switchLanguage('{{ code }}')"
+                    class="border-2 rounded-lg p-4 text-left transition
+                           {% if language == code %}border-indigo-500 bg-indigo-50{% else %}border-gray-200 hover:border-gray-300{% endif %}">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="font-semibold text-gray-800">{{ info.native }}</p>
+                        <p class="text-xs text-gray-500">{{ info.name }} · {{ info.levels|length }} 个级别</p>
+                    </div>
+                    {% if language == code %}<span class="text-indigo-600 text-xl">✓</span>{% endif %}
+                </div>
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 考试级别 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">🎯 目标考试级别</h3>
+        <p class="text-sm text-gray-500 mb-4">当前语言：{{ lang_info.name }}，选择级别后系统自动调整词库和难度</p>
+        
+        <div class="space-y-3">
+            {% for key, info in all_exam_levels.items() %}
+            <div class="border-2 rounded-lg p-4 cursor-pointer transition exam-option 
+                        {% if exam_level == key %}border-indigo-500 bg-indigo-50{% else %}border-gray-200 hover:border-gray-300{% endif %}"
+                 data-level="{{ key }}" onclick="selectLevel('{{ key }}')">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-4 h-4 rounded-full" style="background: {{ info.color }}"></div>
+                        <div>
+                            <p class="font-semibold text-gray-800">{{ info.name }}</p>
+                            <p class="text-xs text-gray-500">词库 {{ word_bank_counts.get(key, info.word_count) }} 词</p>
+                        </div>
+                    </div>
+                    {% if exam_level == key %}
+                    <span class="text-indigo-600 text-xl">✓</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    
+    {% if language == 'ja' %}
+    <!-- 日语配音 -->
+    <div class="card p-6">
+        <div class="flex items-center justify-between mb-1">
+            <h3 class="text-lg font-bold text-gray-800">🗣️ 日语配音</h3>
+            <span id="roxyBadge" class="badge bg-gray-100 text-gray-500">检测中…</span>
+        </div>
+        <p class="text-sm text-gray-500 mb-4">单词、听力与对话朗读使用的日语声音，切换后立即生效</p>
+
+        <div class="space-y-3">
+            <button type="button" id="voiceRoxy" onclick="selectJaVoice('roxy')"
+                    class="w-full text-left border-2 rounded-lg p-4 transition">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="font-semibold text-gray-800">洛琪希 · 本地 AI 配音</p>
+                        <p class="text-xs text-gray-500 mt-1">无职转生角色音色（GPT-SoVITS），本机合成，不依赖网络</p>
+                        <p id="roxyStatus" class="text-[11px] text-gray-400 mt-1">检测中…</p>
+                    </div>
+                    <span class="voice-check text-indigo-600 text-xl">✓</span>
+                </div>
+            </button>
+
+            <button type="button" id="voiceNanami" onclick="selectJaVoice('nanami')"
+                    class="w-full text-left border-2 rounded-lg p-4 transition">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="font-semibold text-gray-800">标准日语女声 · Nanami</p>
+                        <p class="text-xs text-gray-500 mt-1">edge-tts 神经网络语音，稳定清晰，需要联网</p>
+                    </div>
+                    <span class="voice-check text-indigo-600 text-xl">✓</span>
+                </div>
+            </button>
+        </div>
+
+        <div class="flex flex-wrap gap-2 mt-4">
+            <button type="button" onclick="testJaVoice()" class="btn-secondary text-sm">🔊 试听当前配音</button>
+            <button type="button" onclick="warmRoxy()" id="roxyWarmBtn" class="btn-secondary text-sm">⚡ 启动洛琪希</button>
+        </div>
+        <p id="jaVoiceMsg" class="text-xs text-gray-500 mt-2"></p>
+    </div>
+    {% endif %}
+
+    <!-- 每日计划 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">📅 每日学习计划</h3>
+        <p class="text-sm text-gray-500 mb-4">设置每天的学习目标，系统会自动分配任务</p>
+        
+        <div class="space-y-6">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">每日新词数</label>
+                <div class="flex items-center gap-4">
+                    <input type="range" min="10" max="100" value="{{ get_setting('daily_new', '30') }}" 
+                           class="flex-1 accent-indigo-600" id="dailyNewSlider"
+                           oninput="document.getElementById('dailyNewValue').textContent = this.value">
+                    <span class="font-bold text-indigo-600 w-12 text-center" id="dailyNewValue">{{ get_setting('daily_new', '30') }}</span>
+                    <span class="text-sm text-gray-500">词/天</span>
+                </div>
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">每日复习词数</label>
+                <div class="flex items-center gap-4">
+                    <input type="range" min="20" max="150" value="{{ get_setting('daily_review', '50') }}" 
+                           class="flex-1 accent-indigo-600" id="dailyReviewSlider"
+                           oninput="document.getElementById('dailyReviewValue').textContent = this.value">
+                    <span class="font-bold text-indigo-600 w-12 text-center" id="dailyReviewValue">{{ get_setting('daily_review', '50') }}</span>
+                    <span class="text-sm text-gray-500">词/天</span>
+                </div>
+            </div>
+            
+            <div class="bg-gray-50 rounded-lg p-4 text-sm text-gray-600">
+                <p class="font-semibold mb-2">💡 建议</p>
+                <ul class="space-y-1 text-gray-500">
+                    <li>• 新手建议: 15新词 + 30复习</li>
+                    <li>• 进阶建议: 30新词 + 50复习</li>
+                    <li>• 冲刺建议: 50新词 + 100复习</li>
+                </ul>
+            </div>
+            
+            <button onclick="saveSettings()" class="btn-primary w-full">💾 保存设置</button>
+        </div>
+    </div>
+    
+    <!-- 数据管理 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">📦 数据备份与恢复</h3>
+
+        <div class="space-y-4">
+            <div class="border rounded-lg p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="font-semibold text-gray-800">导出备份</p>
+                    <span class="text-xs text-gray-500">JSON 格式</span>
+                </div>
+                <p class="text-sm text-gray-500 mb-3">包含学习记录、进度、错题、口语/听力/写作/阅读记录与设置</p>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportData(false)" class="btn-primary text-sm">📤 导出学习数据</button>
+                    <button onclick="exportData(true)" class="btn-secondary text-sm">📦 含词库完整备份</button>
+                </div>
+
+                <div class="border-t mt-4 pt-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="font-semibold text-gray-800 text-sm">本地快照（存于项目内）</p>
+                        <code class="text-xs text-gray-400" id="storagePath">storage/backups</code>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="createSnapshot(false)" class="btn-secondary text-sm">📁 创建快照</button>
+                        <button onclick="createSnapshot(true)" class="btn-secondary text-sm">📁 含词库快照</button>
+                    </div>
+                    <div id="snapshotList" class="mt-2 text-xs text-gray-500">加载中...</div>
+                </div>
+            </div>
+
+            <div class="border rounded-lg p-4">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="font-semibold text-gray-800">导入恢复</p>
+                    <span class="text-xs text-gray-500">覆盖同 ID 记录</span>
+                </div>
+                <p class="text-sm text-gray-500 mb-3">选择之前导出的 .json 备份文件进行恢复</p>
+                <input type="file" id="importFile" accept=".json,application/json" class="hidden"
+                       onchange="importData(this)">
+                <button onclick="document.getElementById('importFile').click()" class="btn-secondary text-sm">
+                    📥 选择备份文件
+                </button>
+                <div id="importStatus" class="hidden mt-3 text-sm rounded-lg p-3"></div>
+            </div>
+
+            <div class="border rounded-lg p-4 border-red-200">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="font-semibold text-red-600">重置学习进度</p>
+                    <span class="text-xs text-red-500">谨慎操作</span>
+                </div>
+                <p class="text-sm text-gray-500 mb-3">清除所有学习记录、错题与练习数据，词库保留</p>
+                <button onclick="resetData()" class="text-red-500 text-sm hover:text-red-700 font-medium">🗑️ 重置进度</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI 写作批改 -->
+    <div class="card p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-gray-800">🤖 AI 写作批改 / 口语陪练</h3>
+            <span id="aiStatusBadge" class="badge bg-gray-100 text-gray-600">检测中</span>
+        </div>
+
+        <p class="text-sm text-gray-500 mb-3">
+            接入 OpenAI 兼容接口，即可获得写作语义批改与不限次数的口语 AI 对话。
+            支持 <strong>本地 Ollama</strong>（免费、不限量、无需联网）、DeepSeek、OpenAI、通义千问等。
+        </p>
+
+        <div class="bg-indigo-50 rounded-lg p-3 mb-4 text-xs text-indigo-800 leading-relaxed">
+            <p class="font-semibold mb-1">本地 Ollama 配置方法</p>
+            <p>1. 安装并启动 Ollama；2. 终端执行 <code class="bg-white px-1 rounded">ollama pull qwen2.5:3b</code>；
+               3. 点下方「填入本地 Ollama」后保存即可。API Key 留空或随便填都行。</p>
+        </div>
+
+        <div class="space-y-3">
+            <div>
+                <label class="text-xs text-gray-500 mb-1 block">API Key</label>
+                <input id="aiKeyInput" type="password" placeholder="sk-xxxxxxxxxxxxxxxx"
+                       class="w-full border rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label class="text-xs text-gray-500 mb-1 block">接口地址</label>
+                    <input id="aiBaseInput" type="text" placeholder="https://api.deepseek.com/v1"
+                           class="w-full border rounded-lg px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="text-xs text-gray-500 mb-1 block">模型名</label>
+                    <input id="aiModelInput" type="text" placeholder="deepseek-chat"
+                           class="w-full border rounded-lg px-3 py-2 text-sm">
+                </div>
+            </div>
+            <div class="flex gap-2 flex-wrap">
+                <button onclick="saveAIConfig()" class="btn-primary text-sm">💾 保存配置</button>
+                <button onclick="fillLocalOllama()" class="btn-secondary text-sm">🖥️ 填入本地 Ollama</button>
+                <button onclick="clearAIConfig()" class="btn-secondary text-sm">清除</button>
+            </div>
+            <label class="flex items-start gap-2 text-sm text-gray-700">
+                <input id="aiWarmToggle" type="checkbox" class="mt-1">
+                <span>启动时预热本地 AI
+                    <span class="block text-xs text-gray-500">
+                        开启后开机即加载 Ollama 与洛琪希语音模型；关闭则按需启动，语音服务空闲 20 分钟自动释放显存（推荐关闭）
+                    </span>
+                </span>
+            </label>
+            <p class="text-xs text-gray-400">
+                API Key 使用 Windows DPAPI 加密后保存在本机，仅当前系统账户可解密；换机恢复备份后需重新填写。
+            </p>
+            <p id="aiConfigMsg" class="text-xs text-gray-500"></p>
+        </div>
+    </div>
+
+    <!-- 自定义词库 -->
+    <div class="card p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-gray-800">📥 自定义词库</h3>
+            <span class="badge bg-indigo-100 text-indigo-700" id="customWordCount">0 词</span>
+        </div>
+
+        <p class="text-sm text-gray-500 mb-3">
+            每行一条，格式：<code class="bg-gray-100 px-1 rounded">word,meaning[,phonetic,pos,example]</code><br>
+            也支持粘贴 JSON 数组。
+        </p>
+
+        <textarea id="customWordsInput" rows="6"
+                  class="w-full border rounded-lg px-3 py-2 text-sm font-mono"
+                  placeholder="{{ 'abandon,放弃；抛弃,/əˈbændən/,v.,He abandoned his car.' if language == 'en' else '勉強,学习；用功,べんきょう,n.,毎日日本語を勉強します。' }}"></textarea>
+
+        <div class="flex gap-2 mt-3">
+            <button onclick="doImportWords()" class="btn-primary text-sm">📥 导入词库</button>
+            <button onclick="fillSampleWords()" class="btn-secondary text-sm">填入示例</button>
+        </div>
+        <p id="importWordsMsg" class="text-xs text-gray-500 mt-2"></p>
+    </div>
+
+    <!-- 应用体验 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">🎨 应用体验</h3>
+
+        <div class="space-y-3">
+            <div class="flex items-center justify-between border rounded-lg p-4">
+                <div>
+                    <p class="font-semibold text-gray-800 text-sm">新手引导 / 环境自检</p>
+                    <p class="text-xs text-gray-500 mt-1">重新选择语言、级别与每日目标，并检测 AI 与语音</p>
+                </div>
+                <a href="{{ url_for('onboarding') }}" class="btn-secondary text-sm">打开</a>
+            </div>
+
+            <div class="flex items-center justify-between border rounded-lg p-4">
+                <div>
+                    <p class="font-semibold text-gray-800 text-sm">深色模式</p>
+                    <p class="text-xs text-gray-500 mt-1">夜间护眼，跟随系统或手动切换</p>
+                </div>
+                <button onclick="toggleTheme()" class="btn-secondary text-sm" id="settingsThemeBtn">切换</button>
+            </div>
+
+            <div class="flex items-center justify-between border rounded-lg p-4">
+                <div>
+                    <p class="font-semibold text-gray-800 text-sm">安装到桌面</p>
+                    <p class="text-xs text-gray-500 mt-1">离线可用，像原生应用一样启动</p>
+                </div>
+                <button onclick="installPWA()" class="btn-primary text-sm">📲 安装</button>
+            </div>
+
+            <div class="flex items-center justify-between border rounded-lg p-4">
+                <div>
+                    <p class="font-semibold text-gray-800 text-sm">离线缓存状态</p>
+                    <p class="text-xs text-gray-500 mt-1" id="swStatus">检测中...</p>
+                </div>
+                <button onclick="clearAppCache()" class="btn-secondary text-sm">清除缓存</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 关于 -->
+    <div class="card p-6">
+        <h3 class="text-lg font-bold text-gray-800 mb-4">ℹ️ 关于系统</h3>
+        
+        <div class="space-y-3 text-sm text-gray-600">
+            <div class="flex justify-between">
+                <span>版本</span>
+                <span class="font-medium">v{{ app_version }} · {{ app_name }}</span>
+            </div>
+            <div class="border-t pt-3 mt-1">
+                <p class="font-semibold text-gray-700 mb-1">🔄 检查更新</p>
+                <p class="text-xs text-gray-500 mb-2">
+                    填写更新清单 JSON 地址，格式：{"version":"2.1.0","url":"下载页","notes":"更新说明"}
+                </p>
+                <input id="updateUrlInput" type="text" value="{{ get_setting('update_url', '') }}"
+                       placeholder="https://example.com/lingualearn/latest.json"
+                       class="w-full border rounded-lg px-3 py-2 text-sm mb-2">
+                <div class="flex gap-2">
+                    <button onclick="saveUpdateUrl()" class="btn-secondary text-sm">保存地址</button>
+                    <button onclick="checkUpdate()" class="btn-primary text-sm">检查更新</button>
+                </div>
+                <div id="updateResult" class="text-xs text-gray-500 mt-2"></div>
+            </div>
+            <div class="flex justify-between">
+                <span>技术栈</span>
+                <span class="font-medium">Python + Flask + SQLite</span>
+            </div>
+            <div class="flex justify-between">
+                <span>词库</span>
+                <span class="font-medium">{{ all_exam_levels|length }} 个级别 · 英语 + 日语</span>
+            </div>
+            <div class="flex justify-between">
+                <span>语音</span>
+                <span class="font-medium">Web Speech API</span>
+            </div>
+            <div class="border-t pt-3 mt-3">
+                <p class="text-xs text-gray-400">
+                    💡 复习由 FSRS 记忆模型安排，会根据每次作答动态调整间隔。
+                    口语 / 写作错误会在次日自动生成复盘卡，持续使用效果更好！
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let selectedLevel = "{{ exam_level }}";
+
+function selectLevel(level) {
+    selectedLevel = level;
+    document.querySelectorAll('.exam-option').forEach(el => {
+        if (el.dataset.level === level) {
+            el.className = 'border-2 rounded-lg p-4 cursor-pointer transition exam-option border-indigo-500 bg-indigo-50';
+        } else {
+            el.className = 'border-2 rounded-lg p-4 cursor-pointer transition exam-option border-gray-200 hover:border-gray-300';
+        }
+    });
+    
+    // 发送到服务器
+    fetch(`/api/switch_exam/${level}`);
+}
+
+// ========== 日语配音 ==========
+let jaVoice = "{{ ja_voice }}";
+let roxyOnline = false;
+let roxyInstalled = false;
+let voicePollTimer = null;
+
+function renderJaVoice() {
+    [['roxy', 'voiceRoxy'], ['nanami', 'voiceNanami']].forEach(([key, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const on = jaVoice === key;
+        el.className = 'w-full text-left border-2 rounded-lg p-4 transition ' +
+            (on ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 hover:border-gray-300');
+        el.querySelector('.voice-check').style.visibility = on ? 'visible' : 'hidden';
+    });
+}
+
+function updateRoxyUI() {
+    const badge = document.getElementById('roxyBadge');
+    const status = document.getElementById('roxyStatus');
+    const warm = document.getElementById('roxyWarmBtn');
+    if (!badge) return;
+
+    if (!roxyInstalled) {
+        badge.className = 'badge bg-red-100 text-red-600';
+        badge.textContent = '未安装';
+        status.textContent = '未找到洛琪希模型或运行环境，将自动使用标准语音';
+        warm.classList.add('hidden');
+        return;
+    }
+
+    warm.classList.remove('hidden');
+    if (roxyOnline) {
+        badge.className = 'badge bg-green-100 text-green-700';
+        badge.textContent = '在线';
+        status.textContent = '本地服务已就绪，选中后立即使用洛琪希音色';
+        warm.textContent = '✅ 已启动';
+        warm.disabled = true;
+        if (voicePollTimer) { clearInterval(voicePollTimer); voicePollTimer = null; }
+    } else {
+        badge.className = 'badge bg-amber-100 text-amber-700';
+        badge.textContent = '未启动';
+        status.textContent = '服务未启动；首次试听会自动加载，约需 1 分钟，期间先用标准语音';
+        warm.textContent = '⚡ 启动洛琪希';
+        warm.disabled = false;
+    }
+}
+
+function loadJaVoiceStatus() {
+    if (!document.getElementById('voiceRoxy')) return;
+    renderJaVoice();
+    fetch('/api/tts/voice')
+        .then(r => r.json())
+        .then(d => {
+            jaVoice = d.current || jaVoice;
+            roxyOnline = !!d.roxy_online;
+            roxyInstalled = !!d.roxy_installed;
+            renderJaVoice();
+            updateRoxyUI();
+        })
+        .catch(() => {
+            const badge = document.getElementById('roxyBadge');
+            if (badge) {
+                badge.className = 'badge bg-gray-100 text-gray-500';
+                badge.textContent = '状态未知';
+            }
+        });
+}
+
+function selectJaVoice(voice) {
+    fetch('/api/tts/voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voice: voice })
+    })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '保存失败');
+            jaVoice = d.current;
+            renderJaVoice();
+            const msg = document.getElementById('jaVoiceMsg');
+            if (voice === 'roxy') {
+                msg.textContent = roxyOnline
+                    ? '已切换为洛琪希配音'
+                    : '已切换为洛琪希配音；服务未启动时会先用标准语音，可点击“启动洛琪希”提前加载';
+            } else {
+                msg.textContent = '已切换为标准日语女声';
+                if (voicePollTimer) { clearInterval(voicePollTimer); voicePollTimer = null; }
+            }
+        })
+        .catch(e => {
+            document.getElementById('jaVoiceMsg').textContent = '❌ ' + e.message;
+        });
+}
+
+function startRoxyPolling(msg) {
+    if (voicePollTimer) clearInterval(voicePollTimer);
+    let tries = 0;
+    voicePollTimer = setInterval(() => {
+        tries++;
+        fetch('/api/tts/voice')
+            .then(r => r.json())
+            .then(s => {
+                roxyOnline = !!s.roxy_online;
+                roxyInstalled = !!s.roxy_installed;
+                updateRoxyUI();
+                if (roxyOnline) {
+                    msg.textContent = '洛琪希语音已就绪，可以再次试听';
+                    clearInterval(voicePollTimer);
+                    voicePollTimer = null;
+                } else if (tries >= 30) {
+                    msg.textContent = '洛琪希启动超时，请稍后重试或改用标准语音';
+                    clearInterval(voicePollTimer);
+                    voicePollTimer = null;
+                }
+            })
+            .catch(() => {});
+    }, 2000);
+}
+
+function testJaVoice() {
+    const msg = document.getElementById('jaVoiceMsg');
+    if (jaVoice === 'roxy' && !roxyOnline) {
+        msg.textContent = roxyInstalled
+            ? '洛琪希正在加载（约 1 分钟），本次先用标准语音试听'
+            : '未找到洛琪希模型，本次使用标准语音试听';
+        if (roxyInstalled) startRoxyPolling(msg);
+    } else {
+        msg.textContent = '正在播放试听…';
+    }
+    playTTS('こんにちは、ルディ。今日も一緒に日本語を勉強しましょう。', 'ja-JP', {
+        onError: () => { msg.textContent = '试听失败，请检查网络或语音服务'; }
+    });
+}
+
+function warmRoxy() {
+    const msg = document.getElementById('jaVoiceMsg');
+    msg.textContent = '正在启动洛琪希语音…';
+    fetch('/api/tts/roxy/warm', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => {
+            if (!d.success) throw new Error(d.error || '启动失败');
+            msg.textContent = d.message;
+            if (!d.online) startRoxyPolling(msg);
+        })
+        .catch(e => { msg.textContent = '❌ ' + e.message; });
+}
+
+loadJaVoiceStatus();
+
+function saveSettings() {
+    const dailyNew = document.getElementById('dailyNewSlider').value;
+    const dailyReview = document.getElementById('dailyReviewSlider').value;
+    
+    // 保存到服务器（通过表单）
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/settings';
+    
+    const fields = {
+        'language': "{{ language }}",
+        'exam_level': selectedLevel,
+        'daily_new': dailyNew,
+        'daily_review': dailyReview
+    };
+    
+    Object.entries(fields).forEach(([k, v]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = k;
+        input.value = v;
+        form.appendChild(input);
+    });
+    
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function exportData(includeWords) {
+    const btnText = includeWords ? '正在打包词库，请稍候...' : '正在导出...';
+    const status = document.getElementById('importStatus');
+    status.classList.remove('hidden');
+    status.className = 'mt-3 text-sm rounded-lg p-3 bg-blue-50 text-blue-700';
+    status.textContent = btnText;
+
+    fetch(`/api/backup/export?words=${includeWords ? 1 : 0}`)
+        .then(r => r.json())
+        .then(data => {
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const stamp = new Date().toISOString().slice(0, 10);
+            a.download = `english-study-backup-${includeWords ? 'full-' : ''}${stamp}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+
+            const totalRows = Object.values(data.counts || {}).reduce((a, b) => a + b, 0);
+            status.className = 'mt-3 text-sm rounded-lg p-3 bg-green-50 text-green-700';
+            status.textContent = `✅ 导出成功：${totalRows} 条记录` +
+                (includeWords ? '（含词库）' : '（不含词库）');
+        })
+        .catch(err => {
+            status.className = 'mt-3 text-sm rounded-lg p-3 bg-red-50 text-red-700';
+            status.textContent = '❌ 导出失败：' + err;
+        });
+}
+
+function importData(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+
+    const status = document.getElementById('importStatus');
+    status.classList.remove('hidden');
+    status.className = 'mt-3 text-sm rounded-lg p-3 bg-blue-50 text-blue-700';
+    status.textContent = `正在读取 ${file.name}...`;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        let payload;
+        try {
+            payload = JSON.parse(e.target.result);
+        } catch (err) {
+            status.className = 'mt-3 text-sm rounded-lg p-3 bg-red-50 text-red-700';
+            status.textContent = '❌ 文件不是有效的 JSON';
+            return;
+        }
+
+        if (!confirm('导入将覆盖同 ID 的现有记录，确定继续吗？')) {
+            status.textContent = '已取消导入';
+            return;
+        }
+
+        fetch('/api/backup/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (d.success) {
+                status.className = 'mt-3 text-sm rounded-lg p-3 bg-green-50 text-green-700';
+                status.textContent = `✅ 恢复成功：共 ${d.total} 条记录。刷新页面查看最新数据。`;
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                status.className = 'mt-3 text-sm rounded-lg p-3 bg-red-50 text-red-700';
+                status.textContent = '❌ 恢复失败：' + (d.error || '未知错误');
+            }
+        })
+        .catch(err => {
+            status.className = 'mt-3 text-sm rounded-lg p-3 bg-red-50 text-red-700';
+            status.textContent = '❌ 恢复失败：' + err;
+        });
+    };
+    reader.readAsText(file);
+    input.value = '';
+}
+
+function resetData() {
+    if (!confirm('确定要重置所有学习进度吗？此操作不可恢复！\n\n建议先导出备份。')) return;
+    if (!confirm('再次确认：所有错题、口语、听力、写作、阅读记录都将被清空。')) return;
+
+    fetch('/api/backup/reset', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => {
+            if (d.success) {
+                alert('✅ 学习进度已重置');
+                location.reload();
+            } else {
+                alert('❌ 重置失败');
+            }
+        });
+}
+
+function clearAppCache() {
+    if (!('caches' in window)) {
+        alert('当前浏览器不支持缓存管理');
+        return;
+    }
+    if (!confirm('清除离线缓存后，需联网重新加载页面。确定吗？')) return;
+    caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k))))
+        .then(() => {
+            alert('✅ 缓存已清除，页面将刷新');
+            location.reload();
+        });
+}
+
+// ========== AI 写作批改配置 ==========
+function loadAIStatus() {
+    fetch('/api/ai/status')
+        .then(r => r.json())
+        .then(d => {
+            const badge = document.getElementById('aiStatusBadge');
+            document.getElementById('aiWarmToggle').checked = !!d.warm_on_start;
+            if (d.enabled) {
+                badge.textContent = '✅ 已启用 · ' + d.model;
+                badge.className = 'badge bg-green-100 text-green-700';
+                document.getElementById('aiBaseInput').value = d.base_url || '';
+                document.getElementById('aiModelInput').value = d.model || '';
+                document.getElementById('aiKeyInput').placeholder = '已配置 ' + d.key_hint + '（留空则保持不变）';
+            } else {
+                badge.textContent = '未配置';
+                badge.className = 'badge bg-gray-100 text-gray-600';
+            }
+        })
+        .catch(() => {});
+}
+
+function fillLocalOllama() {
+    document.getElementById('aiKeyInput').value = 'ollama';
+    document.getElementById('aiBaseInput').value = 'http://127.0.0.1:11434/v1';
+    document.getElementById('aiModelInput').value = 'qwen2.5:3b';
+    document.getElementById('aiConfigMsg').textContent =
+        '已填入本地 Ollama 默认配置，点「保存配置」生效。若拉取的是其它模型，请改模型名。';
+}
+
+function saveAIConfig() {
+    const key = document.getElementById('aiKeyInput').value.trim();
+    const base = document.getElementById('aiBaseInput').value.trim();
+    const model = document.getElementById('aiModelInput').value.trim();
+    const warm = document.getElementById('aiWarmToggle').checked;
+    const msg = document.getElementById('aiConfigMsg');
+
+    const payload = { base_url: base, model: model, warm_on_start: warm };
+    // 留空表示保持原 Key 不变；清除请点「清除」按钮
+    if (key) payload.api_key = key;
+
+    fetch('/api/ai/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    .then(r => r.json())
+    .then(d => {
+        if (d.success) {
+            msg.className = 'text-xs text-green-600';
+            msg.textContent = d.enabled ? '✅ 配置已保存，写作页可使用 AI 批改' : '已清除 AI 配置';
+            document.getElementById('aiKeyInput').value = '';
+            loadAIStatus();
+        }
+    })
+    .catch(() => {
+        msg.className = 'text-xs text-red-600';
+        msg.textContent = '❌ 保存失败';
+    });
+}
+
+function clearAIConfig() {
+    if (!confirm('确定清除 AI 配置吗？')) return;
+    document.getElementById('aiKeyInput').value = '';
+    document.getElementById('aiBaseInput').value = '';
+    document.getElementById('aiModelInput').value = '';
+    fetch('/api/ai/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_key: '', base_url: '', model: '' })
+    }).then(() => {
+        document.getElementById('aiConfigMsg').className = 'text-xs text-gray-500';
+        document.getElementById('aiConfigMsg').textContent = '已清除 AI 配置';
+        loadAIStatus();
+    });
+}
+
+// ========== 本地快照 ==========
+function createSnapshot(withWords) {
+    const box = document.getElementById('snapshotList');
+    box.textContent = '正在创建快照...';
+    fetch('/api/backup/snapshot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ words: withWords })
+    })
+    .then(r => r.json())
+    .then(d => {
+        if (d.success) {
+            box.innerHTML = `<span class="text-green-600">✅ 已保存 ${d.file}（${d.size_kb} KB，${d.total} 条记录）</span>`;
+            loadSnapshots();
+        } else {
+            box.innerHTML = '<span class="text-red-600">❌ 快照失败</span>';
+        }
+    })
+    .catch(err => { box.innerHTML = `<span class="text-red-600">❌ ${err}</span>`; });
+}
+
+function loadSnapshots() {
+    fetch('/api/backup/list')
+        .then(r => r.json())
+        .then(d => {
+            if (d.dir) document.getElementById('storagePath').textContent = d.dir;
+            const items = (d.items || []).slice(0, 6);
+            const box = document.getElementById('snapshotList');
+            if (!items.length) {
+                box.textContent = '暂无快照（启动时每天自动创建一份）';
+                return;
+            }
+            box.innerHTML = items.map(it => `
+                <div class="flex items-center justify-between py-0.5">
+                    <span class="${it.auto ? 'text-gray-400' : 'text-gray-600'}">
+                        ${it.auto ? '🤖' : '📁'} ${it.file}
+                    </span>
+                    <span class="text-gray-400">${it.size_kb} KB · ${it.modified}</span>
+                </div>`).join('');
+        })
+        .catch(() => {});
+}
+
+// ========== 自定义词库 ==========
+function loadCustomWordCount() {
+    fetch('/api/words/custom/count')
+        .then(r => r.json())
+        .then(d => {
+            document.getElementById('customWordCount').textContent = (d.count || 0) + ' 词';
+        })
+        .catch(() => {});
+}
+
+function fillSampleWords() {
+    document.getElementById('customWordsInput').value = {{ lang_info.custom_sample|tojson }};
+}
+
+function doImportWords() {
+    const content = document.getElementById('customWordsInput').value.trim();
+    const msg = document.getElementById('importWordsMsg');
+    if (!content) {
+        alert('请先粘贴词条内容');
+        return;
+    }
+
+    msg.className = 'text-xs text-gray-500 mt-2';
+    msg.textContent = '导入中...';
+
+    fetch('/api/words/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: content, format: 'auto' })
+    })
+    .then(r => r.json())
+    .then(d => {
+        if (d.success) {
+            msg.className = 'text-xs text-green-600 mt-2';
+            msg.textContent = `✅ 新增 ${d.added} 词，跳过 ${d.skipped} 条（重复或格式不符），当前自定义词库共 ${d.total} 词`;
+            document.getElementById('customWordsInput').value = '';
+            loadCustomWordCount();
+        } else {
+            msg.className = 'text-xs text-red-600 mt-2';
+            msg.textContent = '❌ ' + (d.error || '导入失败');
+        }
+    })
+    .catch(err => {
+        msg.className = 'text-xs text-red-600 mt-2';
+        msg.textContent = '❌ 导入失败：' + err;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadAIStatus();
+    loadCustomWordCount();
+    loadSnapshots();
+});
+
+// ========== 更新检查 ==========
+function saveUpdateUrl() {
+    const url = document.getElementById('updateUrlInput').value.trim();
+    const box = document.getElementById('updateResult');
+    fetch('/api/system/update_url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: url })
+    })
+        .then(r => r.json())
+        .then(d => {
+            box.className = d.success ? 'text-xs text-green-600 mt-2' : 'text-xs text-red-600 mt-2';
+            box.textContent = d.success ? '✅ 更新地址已保存' : '❌ 保存失败';
+        })
+        .catch(() => {
+            box.className = 'text-xs text-red-600 mt-2';
+            box.textContent = '❌ 保存失败，请稍后重试';
+        });
+}
+
+function checkUpdate() {
+    const box = document.getElementById('updateResult');
+    box.className = 'text-xs text-gray-500 mt-2';
+    box.textContent = '正在检查…';
+
+    fetch('/api/system/update_check')
+        .then(r => r.json())
+        .then(d => {
+            if (!d.configured) {
+                box.textContent = '尚未配置更新地址。';
+                return;
+            }
+            if (d.error) {
+                box.className = 'text-xs text-amber-600 mt-2';
+                box.textContent = '⚠️ ' + d.error;
+                return;
+            }
+            if (d.available) {
+                box.className = 'text-xs text-green-600 mt-2';
+                box.innerHTML = `发现新版本 ${escapeAIHtml(d.latest)}（当前 ${escapeAIHtml(d.current)}）`
+                    + (d.url ? ` · <a class="text-indigo-600 underline" href="${escapeAIHtml(d.url)}" target="_blank">下载</a>` : '')
+                    + (d.notes ? `<span class="block text-gray-500 mt-1">${escapeAIHtml(d.notes)}</span>` : '');
+            } else {
+                box.textContent = `已是最新版本（当前 ${d.current}）`;
+            }
+        })
+        .catch(() => {
+            box.className = 'text-xs text-red-600 mt-2';
+            box.textContent = '检查失败，请稍后重试';
+        });
+}
+
+// 显示 Service Worker 状态
+(function checkSW() {
+    const el = document.getElementById('swStatus');
+    if (!el) return;
+    if (!('serviceWorker' in navigator)) {
+        el.textContent = '当前浏览器不支持 Service Worker';
+        el.className = 'text-xs text-red-500 mt-1';
+        return;
+    }
+    navigator.serviceWorker.getRegistration().then(reg => {
+        if (reg && reg.active) {
+            el.textContent = '✅ 离线缓存已启用，可断网使用';
+            el.className = 'text-xs text-green-600 mt-1';
+        } else {
+            el.textContent = '⏳ 缓存尚未就绪，刷新页面后生效';
+            el.className = 'text-xs text-yellow-600 mt-1';
+        }
+    });
+})();
+</script>
+{% endblock %}

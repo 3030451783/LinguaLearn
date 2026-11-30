@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}离线模式{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-center min-h-[70vh]">
+    <div class="card p-10 text-center max-w-md">
+        <div class="text-7xl mb-6">📡</div>
+        <h2 class="text-2xl font-bold text-gray-800 mb-3">当前处于离线状态</h2>
+        <p class="text-gray-500 text-sm leading-relaxed mb-6">
+            网络连接不可用，但已缓存的内容仍可访问。<br>
+            请检查网络后重试，或继续使用离线缓存的页面。
+        </p>
+        <div class="flex gap-3 justify-center">
+            <button onclick="location.reload()" class="btn-primary">🔄 重新加载</button>
+            <a href="/" class="btn-secondary">🏠 返回首页</a>
+        </div>
+        <p class="text-xs text-gray-400 mt-6">
+            💡 提示：已安装到桌面后，背单词与词典功能可离线使用
+        </p>
+    </div>
+</div>
+{% endblock %}
