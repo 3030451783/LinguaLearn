@@ -1,5 +1,5 @@
 {
-  "version": "2.1.3",
+  "version": "2.1.4",
   "url": "https://github.com/3030451783/LinguaLearn/releases",
-  "notes": "LinguaLearn 2.1.3：修复学习步每日额度、旧词懒迁移、已掌握词搜索、API 校验等。"
+  "notes": "LinguaLearn 2.1.4：修复打包版更新检查的 HTTPS 证书校验。"
 }

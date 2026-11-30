@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import ssl
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -14,6 +15,15 @@ from models.database import get_setting, set_setting
 from .common import runtime_logger
 
 bp = Blueprint("api_system", __name__)
+
+
+def _ssl_context():
+    """打包版 Python 默认 CA 路径可能不可用，优先使用随包携带的 certifi"""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
 
 BACKUP_TABLES = [
     "user_words", "study_logs", "settings",
@@ -192,7 +202,9 @@ def api_system_update_check():
         req = urllib.request.Request(
             url, headers={"User-Agent": f"LinguaLearn/{APP_VERSION}"}
         )
-        with urllib.request.urlopen(req, timeout=6) as resp:
+        with urllib.request.urlopen(
+            req, timeout=6, context=_ssl_context()
+        ) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
         result["error"] = f"检查失败：{type(e).__name__}"
