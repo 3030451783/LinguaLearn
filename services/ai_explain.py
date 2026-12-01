@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 
 from services import ai_runtime
-from services.ai_writer import get_ai_config, _extract_json
+from services.ai_writer import _extract_json, get_ai_config
 
 LANG_NAMES = {"en": "英语", "ja": "日语"}
 _analyze_lock = threading.Lock()

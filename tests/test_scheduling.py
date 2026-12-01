@@ -531,7 +531,9 @@ class MigrationTest(unittest.TestCase):
 
         tmp = tempfile.mkdtemp()
         old_path = core.DB_PATH
+        old_backup = core.BACKUP_DIR
         core.DB_PATH = os.path.join(tmp, "old.db")
+        core.BACKUP_DIR = os.path.join(tmp, "backups")
         try:
             conn = sqlite3.connect(core.DB_PATH)
             conn.execute("""
@@ -584,12 +586,15 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(version, 9)
         finally:
             core.DB_PATH = old_path
+            core.BACKUP_DIR = old_backup
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_v8_removes_stranded_exam_cards(self):
         tmp = tempfile.mkdtemp()
         old_path = core.DB_PATH
+        old_backup = core.BACKUP_DIR
         core.DB_PATH = os.path.join(tmp, "v8.db")
+        core.BACKUP_DIR = os.path.join(tmp, "backups")
         try:
             db.init_db()
             with db.get_db() as conn:
@@ -632,12 +637,15 @@ class MigrationTest(unittest.TestCase):
                 )
         finally:
             core.DB_PATH = old_path
+            core.BACKUP_DIR = old_backup
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_v9_backfills_old_learning_step_logs(self):
         tmp = tempfile.mkdtemp()
         old_path = core.DB_PATH
+        old_backup = core.BACKUP_DIR
         core.DB_PATH = os.path.join(tmp, "v9.db")
+        core.BACKUP_DIR = os.path.join(tmp, "backups")
         try:
             db.init_db()
             with db.get_db() as conn:
@@ -672,6 +680,7 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(version, 9)
         finally:
             core.DB_PATH = old_path
+            core.BACKUP_DIR = old_backup
             shutil.rmtree(tmp, ignore_errors=True)
 
 

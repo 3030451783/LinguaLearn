@@ -3,8 +3,11 @@
 from flask import Blueprint, jsonify, request
 
 from models.database import (
-    save_listening_record, get_listening_stats, log_study,
-    save_quiz_mistakes, get_language,
+    get_language,
+    get_listening_stats,
+    log_study,
+    save_listening_record,
+    save_quiz_mistakes,
 )
 
 bp = Blueprint("api_listening", __name__)

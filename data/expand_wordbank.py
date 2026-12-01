@@ -5,10 +5,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from models.database import init_db, get_db
 from data.extra_vocab_a import EXTRA_CET6_A
 from data.extra_vocab_b import EXTRA_CET6_B
 from data.extra_vocab_c import EXTRA_CET6_C
+from models.database import get_db, init_db
 
 
 def tuples_to_words(tuples):

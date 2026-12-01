@@ -5,7 +5,10 @@ import json
 from flask import Blueprint, jsonify, request
 
 from models.database import (
-    save_speaking_record, get_speaking_stats, get_language, set_setting,
+    get_language,
+    get_speaking_stats,
+    save_speaking_record,
+    set_setting,
 )
 
 bp = Blueprint("api_speaking", __name__)
@@ -33,6 +36,7 @@ def api_speaking_stats():
 def api_tts():
     """高质量语音合成（edge-tts 神经网络语音 + 本地缓存）"""
     from flask import send_file
+
     from services import tts
 
     text = (request.args.get("text") or "").strip()
@@ -54,7 +58,7 @@ def api_tts():
 @bp.route("/api/tts/voice")
 def api_tts_voice_get():
     """日语配音选择与洛琪希运行状态"""
-    from services import tts, ai_runtime
+    from services import ai_runtime, tts
 
     installed = ai_runtime.roxy_installed()
     return jsonify({
@@ -114,6 +118,7 @@ def api_speaking_ai_status():
 def api_speaking_chat_stream():
     """流式口语对话（SSE），用于实时语音对话"""
     from flask import Response, stream_with_context
+
     from services.ai_tutor import chat_stream
 
     data = request.json or {}
@@ -143,10 +148,10 @@ def api_speaking_chat_stream():
 @bp.route("/api/speaking/analyze_errors", methods=["POST"])
 def api_speaking_analyze_errors():
     """解析学习者句子的口语错误并写入错题沉淀"""
+    from models.database import save_speaking_errors
+    from services import ai_runtime
     from services.ai_explain import analyze_errors
     from services.ai_writer import get_ai_config
-    from services import ai_runtime
-    from models.database import save_speaking_errors
 
     data = request.json or {}
     text = (data.get("text") or "").strip()

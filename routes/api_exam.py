@@ -5,10 +5,16 @@ import random
 from flask import Blueprint, jsonify, request
 
 from models.database import (
-    get_random_words, get_adaptive_words, get_learning_level,
-    record_word_answer, add_wrong_question, log_study,
-    get_wrong_questions, get_wrong_question_stats,
-    mark_wrong_mastered, delete_wrong_question,
+    add_wrong_question,
+    delete_wrong_question,
+    get_adaptive_words,
+    get_learning_level,
+    get_random_words,
+    get_wrong_question_stats,
+    get_wrong_questions,
+    log_study,
+    mark_wrong_mastered,
+    record_word_answer,
 )
 
 bp = Blueprint("api_exam", __name__)

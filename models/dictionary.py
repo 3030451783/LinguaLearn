@@ -1,15 +1,11 @@
 # -*- coding: utf-8 -*-
 """词库导入与词典查询"""
-import json
-import logging
-import os
-import sqlite3
-from datetime import datetime, timedelta
 
-from config import LANGUAGES, DEFAULT_LANGUAGE
 from models.db_core import (
-    get_db, get_setting, set_setting, get_language, get_levels,
-    get_current_level, _word_scope, _due_clause, _now_text, SCHEMA_VERSION,
+    _word_scope,
+    get_current_level,
+    get_db,
+    get_language,
 )
 
 

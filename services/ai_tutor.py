@@ -7,7 +7,6 @@
 配置沿用 settings 表中的 ai_api_key / ai_base_url / ai_model。
 """
 import json
-import os
 import urllib.error
 import urllib.request
 

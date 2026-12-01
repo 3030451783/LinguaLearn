@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 """词库初始化脚本 - 生成六级/雅思/托福词库"""
-import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from models.database import init_db, import_words_from_json
+from models.database import import_words_from_json, init_db
 
 # ==================== 英语六级核心词汇（精选高频500词） ====================
 CET6_WORDS = [

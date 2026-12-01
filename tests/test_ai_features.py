@@ -11,8 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from models import database as db
 from services.ai_coach import generate_coach_report, normalize_coach
-from services.ai_content import adaptation_for
-from services.ai_content import normalize_reading, normalize_listening
+from services.ai_content import adaptation_for, normalize_listening, normalize_reading
 from services.ai_explain import normalize_errors, normalize_explanation
 from services.ai_writer import _extract_json
 

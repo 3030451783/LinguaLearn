@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from models.database import get_db, get_language, get_current_level
+from models.database import get_current_level, get_db, get_language
 
 
 def _start_date(days=7):

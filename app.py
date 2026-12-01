@@ -1,41 +1,69 @@
 # -*- coding: utf-8 -*-
 """LinguaLearn 多语言学习系统（英语 / 日语）- 主应用"""
-import os
-import sys
-import json
 import gzip
+import json
 import logging
+import os
 import shutil
+import sys
 import threading
 import traceback
-from logging.handlers import TimedRotatingFileHandler
 from datetime import datetime, timedelta
+from logging.handlers import TimedRotatingFileHandler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from flask import (
-    Flask, render_template, request, jsonify, redirect, url_for, session,
-    send_from_directory, got_request_exception,
+    Flask,
+    got_request_exception,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    url_for,
 )
+
 from config import (
-    DB_PATH, SECRET_KEY, EXAM_LEVELS,
-    RESOURCE_DIR, STORAGE_DIR, LOG_DIR, BACKUP_DIR, EXPORT_DIR, DATA_HOME,
-    APP_NAME, APP_NAME_CN, APP_VERSION, LANGUAGES,
+    APP_NAME,
+    APP_NAME_CN,
+    APP_VERSION,
+    BACKUP_DIR,
+    DATA_HOME,
+    DB_PATH,
+    EXAM_LEVELS,
+    EXPORT_DIR,
+    LANGUAGES,
     LEGACY_DB_FILENAME,
+    LOG_DIR,
+    RESOURCE_DIR,
+    SECRET_KEY,
+    STORAGE_DIR,
 )
 from models.database import (
-    init_db, get_setting, set_setting,
-    get_today_review_words, get_due_review_words_for_quota, get_new_words,
-    get_today_progress,
-    get_word_stats, get_study_history, get_streak,
-    get_fsrs_stats, get_review_card_stats, get_review_forecast,
-    get_next_due_review,
-    get_leech_words, get_mastered_words,
-    get_wrong_questions, get_wrong_question_stats,
-    get_speaking_stats,
+    get_current_level,
+    get_due_review_words_for_quota,
+    get_fsrs_stats,
+    get_language,
+    get_leech_words,
     get_listening_stats,
+    get_mastered_words,
+    get_new_words,
+    get_next_due_review,
     get_reading_stats,
-    get_language, get_current_level,
+    get_review_card_stats,
+    get_review_forecast,
+    get_setting,
+    get_speaking_stats,
+    get_streak,
+    get_study_history,
+    get_today_progress,
+    get_today_review_words,
+    get_word_stats,
+    get_wrong_question_stats,
+    get_wrong_questions,
+    init_db,
+    set_setting,
 )
 from routes import register_blueprints
 from routes.common import daily_plan, runtime_logger
@@ -530,6 +558,7 @@ def serve_audio(filename):
 def health():
     """健康检查：数据库延迟、词库规模、音频文件数"""
     import time
+
     from models.database import get_db
 
     t0 = time.time()
@@ -803,8 +832,9 @@ def main():
     _auto_snapshot()
 
     # 本地 AI（Ollama / 洛琪希语音）默认按需启动，空闲自动释放
-    from services import ai_runtime
     import atexit
+
+    from services import ai_runtime
     if ai_runtime.warm_on_start():
         ai_runtime.warm_all()
     ai_runtime.start_idle_monitor()

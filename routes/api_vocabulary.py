@@ -7,14 +7,28 @@ from flask import Blueprint, jsonify, request
 
 from config import LANGUAGES
 from models.database import (
-    mark_word_known, mark_word_mastered, log_study, set_setting,
-    get_word_stats, get_streak, get_study_history,
-    search_dict, import_custom_words, count_custom_words,
-    get_language, get_current_level,
-    get_due_review_cards, review_error_card, get_review_card_stats,
-    get_leech_words, reset_word_schedule, pause_word, get_retention_stats,
+    count_custom_words,
+    get_current_level,
+    get_due_review_cards,
+    get_language,
+    get_leech_words,
+    get_retention_stats,
+    get_review_card_stats,
     get_review_queue_status,
+    get_streak,
+    get_study_history,
+    get_word_stats,
+    import_custom_words,
+    log_study,
+    mark_word_known,
+    mark_word_mastered,
+    pause_word,
+    reset_word_schedule,
+    review_error_card,
+    search_dict,
+    set_setting,
 )
+
 from .common import daily_plan
 
 bp = Blueprint("api_vocabulary", __name__)

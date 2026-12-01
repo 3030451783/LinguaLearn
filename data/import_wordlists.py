@@ -14,7 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from models.database import init_db, get_db
+from models.database import get_db, init_db
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wordlists")
 

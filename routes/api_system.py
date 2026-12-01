@@ -14,8 +14,9 @@ from datetime import datetime
 
 from flask import Blueprint, jsonify, request, send_file
 
-from config import BACKUP_DIR, STORAGE_DIR, LOG_DIR, APP_VERSION
+from config import APP_VERSION, BACKUP_DIR, LOG_DIR, STORAGE_DIR
 from models.database import get_setting, set_setting
+
 from .common import runtime_logger
 
 bp = Blueprint("api_system", __name__)
@@ -67,7 +68,7 @@ def _record_update(result):
 
 @bp.route("/api/ai/status")
 def api_ai_status():
-    from services.ai_writer import is_ai_enabled, get_ai_config
+    from services.ai_writer import get_ai_config, is_ai_enabled
     cfg = get_ai_config()
     return jsonify({
         "enabled": is_ai_enabled(),
@@ -86,7 +87,7 @@ def api_system_selfcheck():
     import urllib.request
 
     from config import LANGUAGES
-    from models.database import get_db, get_language, get_current_level
+    from models.database import get_current_level, get_db, get_language
     from services import ai_runtime
     from services.ai_writer import get_ai_config
 

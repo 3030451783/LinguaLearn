@@ -10,8 +10,8 @@
 import json
 import os
 import re
-import urllib.request
 import urllib.error
+import urllib.request
 
 from services import secure_store
 

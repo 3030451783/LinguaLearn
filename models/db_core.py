@@ -1,15 +1,14 @@
 # -*- coding: utf-8 -*-
 """数据库核心层 - 连接、建表 / 迁移、设置与语言级别"""
 import glob
-import json
 import logging
 import os
 import shutil
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime
 
-from config import DB_PATH, BACKUP_DIR, LANGUAGES, DEFAULT_LANGUAGE
+from config import BACKUP_DIR, DB_PATH, DEFAULT_LANGUAGE, LANGUAGES
 
 
 @contextmanager

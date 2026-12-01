@@ -5,15 +5,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from .api_vocabulary import bp as api_vocabulary_bp
+from .api_ai import bp as api_ai_bp
+from .api_dialogue import bp as api_dialogue_bp
 from .api_exam import bp as api_exam_bp
 from .api_listening import bp as api_listening_bp
 from .api_reading import bp as api_reading_bp
-from .api_writing import bp as api_writing_bp
 from .api_speaking import bp as api_speaking_bp
 from .api_system import bp as api_system_bp
-from .api_ai import bp as api_ai_bp
-from .api_dialogue import bp as api_dialogue_bp
+from .api_vocabulary import bp as api_vocabulary_bp
+from .api_writing import bp as api_writing_bp
 
 BLUEPRINTS = (
     api_vocabulary_bp,

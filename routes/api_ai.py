@@ -6,11 +6,20 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request
 
 from models.database import (
-    get_db, get_language, get_current_level, get_cached_explanation, save_explanation,
-    get_cached_coach_report, save_coach_report,
-    save_ai_content, get_ai_content, list_ai_content, get_ai_content_stats,
+    get_ai_content,
+    get_ai_content_stats,
+    get_cached_coach_report,
+    get_cached_explanation,
+    get_current_level,
+    get_db,
+    get_language,
+    list_ai_content,
+    save_ai_content,
+    save_coach_report,
+    save_explanation,
     set_ai_content_feedback,
 )
+
 from .common import runtime_logger
 
 bp = Blueprint("api_ai", __name__)
@@ -148,7 +157,9 @@ def api_ai_leech():
 def api_ai_content_generate():
     """按当前语言与级别生成阅读 / 听力材料并存库缓存"""
     from services.ai_content import (
-        generate_reading, generate_listening, level_info,
+        generate_listening,
+        generate_reading,
+        level_info,
     )
 
     if not _ai_ready():

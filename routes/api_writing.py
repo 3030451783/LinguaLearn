@@ -4,7 +4,7 @@ import re
 
 from flask import Blueprint, jsonify, request
 
-from models.database import save_writing_record, get_writing_records, log_study, get_language
+from models.database import get_language, get_writing_records, log_study, save_writing_record
 
 bp = Blueprint("api_writing", __name__)
 

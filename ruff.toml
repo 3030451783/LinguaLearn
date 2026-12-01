@@ -1,0 +1,23 @@
+# Ruff 静态检查配置（只保留能真正发现缺陷的规则，避免大改项目风格）
+line-length = 100
+
+exclude = [
+    ".cache",
+    ".venv",
+    "venv",
+    "build",
+    "release",
+    "dist",
+    "storage",
+]
+
+[lint]
+# F = pyflakes（未使用导入、未定义名称等真实缺陷）
+# E9 = 语法 / 运行时错误
+# I  = 导入排序（自动修复）
+select = ["F", "E9", "I"]
+
+[lint.per-file-ignores]
+# 兼容门面：集中 re-export，导入即使用
+"models/database.py" = ["F401"]
+"routes/__init__.py" = ["F401"]

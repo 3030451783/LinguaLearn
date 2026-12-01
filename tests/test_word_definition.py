@@ -9,8 +9,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import models.db_core as core
 import models.database as db
+import models.db_core as core
 
 
 class WordDefinitionTest(unittest.TestCase):
@@ -74,8 +74,8 @@ class WordDefinitionTest(unittest.TestCase):
         mocked.assert_not_called()
 
     def test_api_endpoint(self):
-        from services import word_definition as wd
         from app import app as flask_app
+        from services import word_definition as wd
 
         with mock.patch.object(
             wd, "_chat_json", return_value=({"definition": "leave behind"}, None)

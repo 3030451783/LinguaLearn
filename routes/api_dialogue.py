@@ -3,11 +3,18 @@
 from flask import Blueprint, jsonify, request
 
 from models.database import (
-    create_dialogue_session, get_dialogue_session, update_dialogue_session,
-    save_speaking_errors, get_language, get_current_level,
+    create_dialogue_session,
+    get_current_level,
+    get_dialogue_session,
+    get_language,
+    save_speaking_errors,
+    update_dialogue_session,
 )
 from services.ai_dialogue import (
-    SCENARIOS, reply_dialogue, scenario_meta, start_dialogue,
+    SCENARIOS,
+    reply_dialogue,
+    scenario_meta,
+    start_dialogue,
 )
 
 bp = Blueprint("api_dialogue", __name__)

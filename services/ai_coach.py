@@ -7,8 +7,11 @@
 import json
 
 from models.database import (
-    get_current_level, get_fsrs_stats, get_language,
-    get_review_card_stats, get_top_speaking_errors,
+    get_current_level,
+    get_fsrs_stats,
+    get_language,
+    get_review_card_stats,
+    get_top_speaking_errors,
 )
 from services.ai_explain import LANG_NAMES, _chat_json
 from services.ai_writer import get_ai_config

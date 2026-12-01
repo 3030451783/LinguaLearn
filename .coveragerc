@@ -1,0 +1,20 @@
+[run]
+source =
+    models
+    routes
+    services
+    config
+    app
+omit =
+    tests/*
+    build/*
+    .cache/*
+
+[report]
+show_missing = True
+skip_covered = True
+fail_under = 45
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    raise NotImplementedError

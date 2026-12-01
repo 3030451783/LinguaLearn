@@ -184,7 +184,6 @@ def ensure_roxy():
 def _start_roxy():
     global _roxy_proc, _roxy_starting
     try:
-        from services import tts
         if not roxy_installed():
             return
         root = _project_root()

@@ -2,9 +2,8 @@
 """页面与 API 蓝图共用的辅助函数"""
 import logging
 
-from config import DAILY_REVIEW_COUNT, DAILY_NEW_COUNT
+from config import DAILY_NEW_COUNT, DAILY_REVIEW_COUNT
 from models.database import get_setting
-
 
 # 与 app.py 中 _setup_runtime_dirs() 配置的是同一个 logger 对象
 runtime_logger = logging.getLogger("lingualearn")

@@ -1,0 +1,4 @@
+# 本地开发 / CI 质量工具（非运行时依赖）
+-r requirements.txt
+coverage>=7.0
+ruff>=0.6
