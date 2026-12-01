@@ -10,14 +10,15 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import models.database as db
+import models.db_core as core
 from services import fsrs
 
 
 class SchedulingTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self._old_db_path = db.DB_PATH
-        db.DB_PATH = os.path.join(self.tmp, "test.db")
+        self._old_db_path = core.DB_PATH
+        core.DB_PATH = os.path.join(self.tmp, "test.db")
         db.init_db()
         with db.get_db() as conn:
             conn.execute(
@@ -27,7 +28,7 @@ class SchedulingTest(unittest.TestCase):
             self.word_id = conn.execute("SELECT id FROM words").fetchone()["id"]
 
     def tearDown(self):
-        db.DB_PATH = self._old_db_path
+        core.DB_PATH = self._old_db_path
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _row(self):
@@ -411,8 +412,8 @@ class SchedulingTest(unittest.TestCase):
 class VocabularyApiTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self._old_db_path = db.DB_PATH
-        db.DB_PATH = os.path.join(self.tmp, "test.db")
+        self._old_db_path = core.DB_PATH
+        core.DB_PATH = os.path.join(self.tmp, "test.db")
         db.init_db()
         with db.get_db() as conn:
             conn.execute(
@@ -426,7 +427,7 @@ class VocabularyApiTest(unittest.TestCase):
         self.client = flask_app.test_client()
 
     def tearDown(self):
-        db.DB_PATH = self._old_db_path
+        core.DB_PATH = self._old_db_path
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_mark_word_validates_word_id(self):
@@ -529,10 +530,10 @@ class MigrationTest(unittest.TestCase):
         import sqlite3
 
         tmp = tempfile.mkdtemp()
-        old_path = db.DB_PATH
-        db.DB_PATH = os.path.join(tmp, "old.db")
+        old_path = core.DB_PATH
+        core.DB_PATH = os.path.join(tmp, "old.db")
         try:
-            conn = sqlite3.connect(db.DB_PATH)
+            conn = sqlite3.connect(core.DB_PATH)
             conn.execute("""
                 CREATE TABLE user_words (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -582,13 +583,13 @@ class MigrationTest(unittest.TestCase):
             self.assertIn("learning_step", log_cols)
             self.assertEqual(version, 9)
         finally:
-            db.DB_PATH = old_path
+            core.DB_PATH = old_path
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_v8_removes_stranded_exam_cards(self):
         tmp = tempfile.mkdtemp()
-        old_path = db.DB_PATH
-        db.DB_PATH = os.path.join(tmp, "v8.db")
+        old_path = core.DB_PATH
+        core.DB_PATH = os.path.join(tmp, "v8.db")
         try:
             db.init_db()
             with db.get_db() as conn:
@@ -630,13 +631,13 @@ class MigrationTest(unittest.TestCase):
                     conn.execute("PRAGMA user_version").fetchone()[0], 9
                 )
         finally:
-            db.DB_PATH = old_path
+            core.DB_PATH = old_path
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_v9_backfills_old_learning_step_logs(self):
         tmp = tempfile.mkdtemp()
-        old_path = db.DB_PATH
-        db.DB_PATH = os.path.join(tmp, "v9.db")
+        old_path = core.DB_PATH
+        core.DB_PATH = os.path.join(tmp, "v9.db")
         try:
             db.init_db()
             with db.get_db() as conn:
@@ -670,19 +671,19 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(long, 0)    # 多天间隔仍是 FSRS
             self.assertEqual(version, 9)
         finally:
-            db.DB_PATH = old_path
+            core.DB_PATH = old_path
             shutil.rmtree(tmp, ignore_errors=True)
 
 
 class ReviewCardTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self._old_db_path = db.DB_PATH
-        db.DB_PATH = os.path.join(self.tmp, "test.db")
+        self._old_db_path = core.DB_PATH
+        core.DB_PATH = os.path.join(self.tmp, "test.db")
         db.init_db()
 
     def tearDown(self):
-        db.DB_PATH = self._old_db_path
+        core.DB_PATH = self._old_db_path
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _make_due(self):

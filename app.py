@@ -500,6 +500,29 @@ def offline():
     return render_template("offline.html")
 
 
+def _audio_dirs():
+    """听力音频查找顺序：exe 同级 audio → 上级 audio → 数据目录 → 内置资源"""
+    dirs = []
+    if getattr(sys, "frozen", False):
+        exe_dir = os.path.dirname(sys.executable)
+        dirs.append(os.path.join(exe_dir, "audio"))
+        dirs.append(os.path.join(os.path.dirname(exe_dir), "audio"))
+    dirs.append(os.path.join(DATA_HOME, "audio"))
+    dirs.append(os.path.join(RESOURCE_DIR, "static", "audio"))
+    return [d for d in dirs if os.path.isdir(d)]
+
+
+@app.route("/static/audio/<path:filename>")
+def serve_audio(filename):
+    """听力音频优先从外置 audio 目录读取（单文件版音频不再打进 exe）"""
+    for d in _audio_dirs():
+        if os.path.isfile(os.path.join(d, filename)):
+            return send_from_directory(d, filename)
+    return send_from_directory(
+        os.path.join(RESOURCE_DIR, "static", "audio"), filename
+    )
+
+
 @app.route("/health")
 def health():
     """健康检查：数据库延迟、词库规模、音频文件数"""
@@ -518,10 +541,10 @@ def health():
         latency = -1
         status = f"db_error: {e}"
 
-    audio_dir = os.path.join(app.root_path, "static", "audio")
+    audio_dirs = _audio_dirs()
     audio_files = 0
     audio_bytes = 0
-    if os.path.isdir(audio_dir):
+    for audio_dir in audio_dirs[:1]:
         for root, _, files in os.walk(audio_dir):
             for f in files:
                 if f.endswith(".mp3"):
@@ -633,6 +656,64 @@ def _instance_running(port):
         return False
 
 
+def _ui_state_path():
+    return os.path.join(STORAGE_DIR, "ui_state.json")
+
+
+def _on_screen(x, y, width, height):
+    """窗口落点是否在可见屏幕范围内（避免拔掉外接屏后窗口跑到屏幕外）"""
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        vx, vy = u.GetSystemMetrics(76), u.GetSystemMetrics(77)
+        vw, vh = u.GetSystemMetrics(78), u.GetSystemMetrics(79)
+        return (
+            x + 100 > vx
+            and x < vx + vw - 100
+            and y >= vy - 10
+            and y < vy + vh - 80
+            and width >= 1024
+            and height >= 700
+        )
+    except Exception:
+        return True
+
+
+def _load_window_state():
+    """读取上次窗口位置 / 尺寸，异常或越界时回退默认值"""
+    state = {"width": 1280, "height": 860}
+    try:
+        with open(_ui_state_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        width = max(1024, int(data.get("width", 1280)))
+        height = max(700, int(data.get("height", 860)))
+        x, y = data.get("x"), data.get("y")
+        state.update(width=width, height=height)
+        if isinstance(x, int) and isinstance(y, int) and _on_screen(x, y, width, height):
+            state.update(x=x, y=y)
+    except Exception:
+        pass
+    return state
+
+
+def _save_window_state(window):
+    """窗口关闭前把位置 / 尺寸写回 ui_state.json"""
+    try:
+        state = {
+            "x": int(window.x),
+            "y": int(window.y),
+            "width": int(window.width),
+            "height": int(window.height),
+        }
+        os.makedirs(STORAGE_DIR, exist_ok=True)
+        with open(_ui_state_path(), "w", encoding="utf-8") as f:
+            json.dump(state, f)
+    except Exception as e:
+        runtime_logger.warning("保存窗口位置失败: %s", e)
+
+
 def _open_window(port):
     """用系统 WebView2 打开独立桌面窗口；组件不可用时返回 False"""
     try:
@@ -641,13 +722,17 @@ def _open_window(port):
         runtime_logger.warning("桌面窗口组件不可用: %s", e)
         return False
     try:
-        webview.create_window(
+        state = _load_window_state()
+        window = webview.create_window(
             f"{APP_NAME_CN} {APP_NAME}",
             f"http://127.0.0.1:{port}",
-            width=1280,
-            height=860,
+            width=state["width"],
+            height=state["height"],
+            x=state.get("x"),
+            y=state.get("y"),
             min_size=(1024, 700),
         )
+        window.events.closing += _save_window_state
         webview.start()
         return True
     except Exception as e:

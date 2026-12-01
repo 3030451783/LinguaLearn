@@ -19,7 +19,7 @@ class TempDBTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db_path = os.path.join(self.tmp.name, "test.db")
-        self.patch = mock.patch("models.database.DB_PATH", self.db_path)
+        self.patch = mock.patch("models.db_core.DB_PATH", self.db_path)
         self.patch.start()
         db.init_db()
 
