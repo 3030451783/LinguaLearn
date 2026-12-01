@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """全局配置"""
 import os
+import secrets
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -50,8 +51,30 @@ LEGACY_DB_FILENAME = "english_learner.db"
 # 数据目录（词库、题库）
 DATA_DIR = os.path.join(RESOURCE_DIR, "data")
 
+def _load_secret_key():
+    """读取或生成本机随机会话密钥，持久化到 storage/secret_key"""
+    path = os.path.join(STORAGE_DIR, "secret_key")
+    try:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                key = f.read().strip()
+            if key:
+                return key
+    except OSError:
+        pass
+    key = secrets.token_hex(32)
+    try:
+        os.makedirs(STORAGE_DIR, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(key)
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return key
+
+
 # Flask 配置
-SECRET_KEY = "lingualearn-secret-key-2026"
+SECRET_KEY = _load_secret_key()
 DEBUG = False
 
 # ==================== 多语言配置 ====================

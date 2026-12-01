@@ -74,6 +74,10 @@ app = Flask(
     static_folder=os.path.join(RESOURCE_DIR, "static"),
 )
 app.secret_key = SECRET_KEY
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+)
 
 # 注册 /api/ 接口蓝图（URL 与拆分前保持一致）
 register_blueprints(app)
@@ -81,7 +85,10 @@ register_blueprints(app)
 
 @app.after_request
 def _optimize_response(resp):
-    """静态资源缓存头 + 文本响应 gzip 压缩"""
+    """静态资源缓存头 + 安全响应头 + 文本响应 gzip 压缩"""
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
     path = request.path
     if path.startswith("/static/vendor/"):
         resp.headers["Cache-Control"] = "public, max-age=2592000, immutable"
@@ -174,6 +181,61 @@ def _setup_crash_log():
 
 
 _setup_crash_log()
+
+
+@app.before_request
+def _check_request_origin():
+    """拒绝跨站写请求：带 Origin/Referer 且主机不一致时拦截（无头客户端放行）"""
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return None
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+    if not origin:
+        return None
+    from urllib.parse import urlparse
+
+    host = urlparse(origin).netloc
+    if host and host != request.host:
+        return jsonify(success=False, error="跨站请求已被拒绝"), 403
+    return None
+
+
+_ERROR_PAGE = """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+background:#0f172a;color:#e2e8f0;font-family:system-ui,"Segoe UI","Microsoft YaHei",sans-serif}}
+.box{{text-align:center;padding:48px}}
+.code{{font-size:72px;font-weight:700;color:#38bdf8;margin:0}}
+.msg{{font-size:16px;color:#94a3b8;margin:16px 0 28px}}
+a{{color:#38bdf8;text-decoration:none;font-size:15px}}
+a:hover{{text-decoration:underline}}
+</style></head>
+<body><div class="box"><p class="code">{code}</p>
+<p class="msg">{msg}</p><a href="/">返回首页</a></div></body></html>"""
+
+
+def _wants_json():
+    return request.path.startswith("/api/")
+
+
+@app.errorhandler(404)
+def _handle_not_found(error):
+    if _wants_json():
+        return jsonify(success=False, error="接口不存在"), 404
+    return _ERROR_PAGE.format(
+        title="页面不存在", code="404", msg="你访问的页面不存在或已被移动。"
+    ), 404
+
+
+@app.errorhandler(500)
+def _handle_server_error(error):
+    if _wants_json():
+        return jsonify(success=False, error="服务器内部错误"), 500
+    return _ERROR_PAGE.format(
+        title="服务器错误", code="500", msg="服务器出了点问题，请稍后重试。"
+    ), 500
 
 
 def _migrate_legacy_db():
@@ -688,6 +750,33 @@ def _instance_running(port):
         return False
 
 
+def _find_running_instance(start, attempts=10):
+    """在端口区间内查找已在运行的实例"""
+    for port in range(start, start + attempts):
+        if _instance_running(port):
+            return port
+    return None
+
+
+def _port_available(port):
+    """端口是否可用（临时绑定探测）"""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def _find_free_port(start, attempts=20):
+    """从起始端口向后寻找一个可绑定端口"""
+    for port in range(start, start + attempts):
+        if _port_available(port):
+            return port
+    return start
+
+
 def _ui_state_path():
     return os.path.join(STORAGE_DIR, "ui_state.json")
 
@@ -812,21 +901,27 @@ def main():
                 except Exception:
                     pass
 
-    port = int(os.environ.get("PORT", 5000))
+    base_port = int(os.environ.get("PORT", 5000))
     headless = (
         os.environ.get("LINGUALEARN_NO_BROWSER") == "1"
         or os.environ.get("ENGLISH_STUDY_NO_BROWSER") == "1"
     )
 
-    # 单实例：已在运行则只打开窗口，避免端口冲突后闪退
-    if _instance_running(port):
-        print(f"{APP_NAME} 已在运行: http://127.0.0.1:{port}")
+    # 单实例：端口区间内已有实例则只打开窗口，避免端口冲突后闪退
+    running_port = _find_running_instance(base_port)
+    if running_port:
+        print(f"{APP_NAME} 已在运行: http://127.0.0.1:{running_port}")
         if headless:
             return
-        if not _open_window(port):
+        if not _open_window(running_port):
             import webbrowser
-            webbrowser.open(f"http://127.0.0.1:{port}")
+            webbrowser.open(f"http://127.0.0.1:{running_port}")
         return
+
+    # 端口被其他程序占用时自动顺延，避免后台线程 OSError 后浏览器白页
+    port = _find_free_port(base_port)
+    if port != base_port:
+        runtime_logger.warning("端口 %s 被占用，改用 %s", base_port, port)
 
     init_db()
     _auto_snapshot()
