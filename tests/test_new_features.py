@@ -213,6 +213,22 @@ class RetentionTest(TempDBTest):
         # 试卷作答不进入 FSRS 保持率
         self.assertEqual(db.get_retention_stats(30)["total"], 0)
 
+    def test_new_words_dedupe_across_levels(self):
+        # 同一单词在不同 exam_level 各有一行
+        cet6_id = self.add_word("dupword", "重复", level="cet6")
+        ielts_id = self.add_word("dupword", "重复", level="ielts")
+
+        # 新词队列里只出现一次（取最小 id 作为代表行）
+        ids = [w["id"] for w in db.get_new_words(10)]
+        self.assertEqual(ids.count(cet6_id), 1)
+        self.assertNotIn(ielts_id, ids)
+
+        # 在 cet6 下学过之后，切到 ielts 也不应再作为新词出现
+        db.mark_word_known(cet6_id, known=True)
+        ids_after = [w["id"] for w in db.get_new_words(10)]
+        self.assertNotIn(cet6_id, ids_after)
+        self.assertNotIn(ielts_id, ids_after)
+
 
 class AIFeedbackTest(TempDBTest):
     def test_feedback_and_favorite_roundtrip(self):

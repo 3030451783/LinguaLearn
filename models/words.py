@@ -73,7 +73,12 @@ def get_due_review_words_for_quota(remaining, max_total=2000):
 
 
 def get_new_words(limit=30):
-    """获取新单词：完全没学过的，或只在试卷里见过但还没开始学习的"""
+    """获取新单词：完全没学过的，或只在试卷里见过但还没开始学习的
+
+    词库按 exam_level 存了同一单词的多行（cet6 / ielts ...），
+    这里以 (word, language) 为单位去重并按学习进度跨级别判定，
+    避免切换级别后把同一个单词当成新词重复学习。
+    """
     _, clause, params = _word_scope()
 
     with get_db() as conn:
@@ -82,7 +87,15 @@ def get_new_words(limit=30):
             WHERE {clause}
               AND NOT EXISTS (
                   SELECT 1 FROM user_words uw
-                  WHERE uw.word_id = w.id AND uw.status != 'new'
+                  JOIN words w2 ON w2.id = uw.word_id
+                  WHERE w2.word = w.word
+                    AND COALESCE(w2.language, 'en') = COALESCE(w.language, 'en')
+                    AND uw.status != 'new'
+              )
+              AND w.id = (
+                  SELECT MIN(w3.id) FROM words w3
+                  WHERE w3.word = w.word
+                    AND COALESCE(w3.language, 'en') = COALESCE(w.language, 'en')
               )
             ORDER BY
                 (SELECT COUNT(*) FROM user_words uw2
