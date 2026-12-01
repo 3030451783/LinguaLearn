@@ -73,18 +73,22 @@ def generate_definition(word, meaning="", pos=""):
     return definition
 
 
-def ensure_definition(word_id):
-    """返回英文释义：优先缓存，其次 AI 生成并写入缓存；不可用时返回空字符串"""
+def ensure_definition(word_id, force=False):
+    """返回英文释义：优先缓存，其次 AI 生成并写入缓存；不可用时返回空字符串
+
+    force=True 时跳过缓存强制重新生成（用于“重新生成注释”）。
+    """
     row = _fetch_word(word_id)
     if not row:
         return ""
 
     language = (row["language"] or "en").lower()
-    cached = get_cached_definition(word_id)
-    if cached:
-        return cached
     if language != "en":
         return ""
+    if not force:
+        cached = get_cached_definition(word_id)
+        if cached:
+            return cached
 
     definition = generate_definition(
         row["word"], row["meaning"] or "", row["pos"] or ""

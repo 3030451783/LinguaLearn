@@ -124,12 +124,30 @@ def api_word_definition():
 
     from services.word_definition import ensure_definition
 
-    definition = ensure_definition(word_id)
+    refresh = request.args.get("refresh") == "1"
+    definition = ensure_definition(word_id, force=refresh)
     return jsonify({
         "success": True,
         "word_id": word_id,
         "definition": definition,
     })
+
+
+@bp.route("/api/word/definitions")
+def api_word_definitions():
+    """批量获取英文注释（拼写模式预取，单次最多 8 个）"""
+    ids = []
+    for part in (request.args.get("ids") or "").split(","):
+        part = part.strip()
+        if part.isdigit():
+            ids.append(int(part))
+        if len(ids) >= 8:
+            break
+
+    from services.word_definition import ensure_definition
+
+    definitions = {str(wid): ensure_definition(wid) for wid in ids}
+    return jsonify({"success": True, "definitions": definitions})
 
 
 @bp.route("/api/daily_plan", methods=["POST"])

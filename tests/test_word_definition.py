@@ -93,6 +93,37 @@ class WordDefinitionTest(unittest.TestCase):
         resp = client.get("/api/word/definition?word_id=x")
         self.assertEqual(resp.status_code, 400)
 
+    def test_force_regenerates_past_cache(self):
+        from services import word_definition as wd
+
+        with mock.patch.object(
+            wd, "_chat_json", return_value=({"definition": "first meaning"}, None)
+        ) as mocked:
+            self.assertEqual(wd.ensure_definition(self.word_id), "first meaning")
+            self.assertEqual(wd.ensure_definition(self.word_id), "first meaning")
+            self.assertEqual(mocked.call_count, 1)
+            self.assertEqual(
+                wd.ensure_definition(self.word_id, force=True), "first meaning"
+            )
+            self.assertEqual(mocked.call_count, 2)
+
+    def test_batch_endpoint(self):
+        from app import app as flask_app
+        from services import word_definition as wd
+
+        with mock.patch.object(
+            wd, "_chat_json", return_value=({"definition": "leave behind"}, None)
+        ):
+            client = flask_app.test_client()
+            resp = client.get(
+                f"/api/word/definitions?ids={self.word_id},{self.ja_id},bad"
+            )
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertEqual(data["definitions"][str(self.word_id)], "leave behind")
+        self.assertEqual(data["definitions"][str(self.ja_id)], "")
+
 
 if __name__ == "__main__":
     unittest.main()

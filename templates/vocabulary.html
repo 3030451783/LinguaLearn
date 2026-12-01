@@ -193,10 +193,14 @@
             <p class="text-[11px] tracking-widest text-gray-400 uppercase mb-1">Definition</p>
             <p id="definitionText" class="text-lg md:text-xl text-gray-800 leading-relaxed">加载中…</p>
         </div>
-        <div class="mt-3 flex items-center justify-center">
+        <div class="mt-3 flex items-center justify-center gap-2">
             <button type="button" id="showMeaningBtn" onclick="toggleMeaning()"
                     class="text-xs px-3 py-1.5 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition">
                 显示中文释义
+            </button>
+            <button type="button" id="regenBtn" onclick="regenerateDefinition()"
+                    class="hidden text-xs px-3 py-1.5 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition">
+                重新生成注释
             </button>
         </div>
         <p id="meaningText" class="hidden text-sm text-gray-500 mt-2 text-center leading-relaxed"></p>
@@ -635,29 +639,119 @@ function toggleMeaning() {
     btn.textContent = nowHidden ? '显示中文释义' : '隐藏中文释义';
 }
 
-function fetchDefinition(word, applyNow) {
-    if (!IS_EN || !word || defCache[word.id] || word.definition) return;
-    fetch('/api/word/definition?word_id=' + word.id)
+const defQueue = { ids: [], total: 0, done: 0, running: false };
+
+function missingDefinitionIds() {
+    return WORDS
+        .filter(w => !defCache[w.id] && !((w.definition || '').trim()))
+        .map(w => w.id);
+}
+
+function currentDefinition() {
+    const w = WORDS[idx];
+    if (!w) return '';
+    return defCache[w.id] || (w.definition || '').trim();
+}
+
+function showRegen(show) {
+    const btn = document.getElementById('regenBtn');
+    if (btn) btn.classList.toggle('hidden', !show);
+}
+
+function applyDefinitionIfCurrent() {
+    const def = currentDefinition();
+    if (!def) return false;
+    setDefinition(def, false);
+    showRegen(false);
+    return true;
+}
+
+function showDefinitionLoading() {
+    if (currentDefinition()) return;
+    if (defQueue.total) {
+        setDefinition(`英文注释生成中…（${defQueue.done}/${defQueue.total}）`, true);
+    } else {
+        setDefinition('英文注释生成中…', true);
+    }
+}
+
+function showDefinitionFallback() {
+    setDefinition('英文注释暂不可用，可点击「重新生成注释」或下方查看中文释义', true);
+    showRegen(true);
+}
+
+function startDefinitionPrefetch() {
+    if (!IS_EN || defQueue.running) return;
+    const missing = missingDefinitionIds();
+    const currentId = WORDS[idx] && WORDS[idx].id;
+    let ids = missing;
+    if (currentId && missing.indexOf(currentId) !== -1) {
+        ids = [currentId].concat(missing.filter(x => x !== currentId));
+    }
+    ids = ids.slice(0, 16);
+    if (!ids.length) { applyDefinitionIfCurrent(); return; }
+    defQueue.ids = ids;
+    defQueue.total = ids.length;
+    defQueue.done = 0;
+    defQueue.running = true;
+    if (!applyDefinitionIfCurrent()) showDefinitionLoading();
+    runDefinitionBatch();
+}
+
+function runDefinitionBatch() {
+    const batch = defQueue.ids.splice(0, 4);
+    if (!batch.length) {
+        defQueue.running = false;
+        return;
+    }
+    const currentId = WORDS[idx] && WORDS[idx].id;
+    const currentInBatch = batch.indexOf(currentId) !== -1;
+    fetch('/api/word/definitions?ids=' + batch.join(','))
+        .then(res => res.json())
+        .then(d => {
+            const map = (d && d.definitions) || {};
+            Object.keys(map).forEach(k => {
+                const value = (map[k] || '').trim();
+                if (value) defCache[k] = value;
+            });
+        })
+        .catch(() => {})
+        .finally(() => {
+            defQueue.done += batch.length;
+            if (applyDefinitionIfCurrent()) {
+                runDefinitionBatch();
+                return;
+            }
+            if (currentInBatch) {
+                // 本批含当前词却仍无释义：判定 AI 不可用，停止预取并提示
+                defQueue.running = false;
+                defQueue.ids = [];
+                showDefinitionFallback();
+                return;
+            }
+            showDefinitionLoading();
+            runDefinitionBatch();
+        });
+}
+
+function regenerateDefinition() {
+    const w = WORDS[idx];
+    if (!w || !IS_EN) return;
+    delete defCache[w.id];
+    showRegen(false);
+    setDefinition('英文注释重新生成中…', true);
+    fetch('/api/word/definition?word_id=' + w.id + '&refresh=1')
         .then(res => res.json())
         .then(d => {
             const definition = ((d && d.definition) || '').trim();
             if (definition) {
-                defCache[word.id] = definition;
-                if (applyNow && WORDS[idx] && WORDS[idx].id === word.id) {
-                    setDefinition(definition, false);
-                }
-            } else if (applyNow) {
-                setDefinition('英文注释暂不可用，可点击下方查看中文释义', true);
+                defCache[w.id] = definition;
+                applyDefinitionIfCurrent();
+            } else {
+                showDefinitionFallback();
             }
         })
-        .catch(() => {
-            if (applyNow) setDefinition('英文注释暂不可用，可点击下方查看中文释义', true);
-        });
-}
-
-function prefetchNext() {
-    const next = WORDS[idx + 1];
-    if (next) fetchDefinition(next, false);
+        .catch(() => showDefinitionFallback());
 }
 
 function render() {
@@ -695,14 +789,13 @@ function render() {
     const definitionWrap = document.getElementById('definitionWrap');
     if (IS_EN) {
         definitionWrap.classList.remove('hidden');
-        const cached = defCache[w.id] || (w.definition || '').trim();
-        if (cached) {
-            setDefinition(cached, false);
+        if (currentDefinition()) {
+            applyDefinitionIfCurrent();
         } else {
-            setDefinition('英文注释生成中…', true);
-            fetchDefinition(w, true);
+            showRegen(false);
+            showDefinitionLoading();
+            startDefinitionPrefetch();
         }
-        prefetchNext();
     } else {
         definitionWrap.classList.add('hidden');
     }
