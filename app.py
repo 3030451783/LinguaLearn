@@ -622,7 +622,57 @@ def _instance_running(port):
         return False
 
 
+def _open_window(port):
+    """用系统 WebView2 打开独立桌面窗口；组件不可用时返回 False"""
+    try:
+        import webview
+    except Exception as e:
+        runtime_logger.warning("桌面窗口组件不可用: %s", e)
+        return False
+    try:
+        webview.create_window(
+            f"{APP_NAME_CN} {APP_NAME}",
+            f"http://127.0.0.1:{port}",
+            width=1280,
+            height=860,
+            min_size=(1024, 700),
+        )
+        webview.start()
+        return True
+    except Exception as e:
+        runtime_logger.warning("桌面窗口启动失败: %s", e)
+        return False
+
+
+def _serve(port):
+    app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False)
+
+
+def _wait_ready(port, timeout=15.0):
+    """等待本地服务就绪，避免窗口先于服务打开出现白屏"""
+    import time
+    import urllib.request
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/health", timeout=1
+            ) as resp:
+                if resp.status == 200:
+                    return True
+        except Exception:
+            time.sleep(0.2)
+    return False
+
+
 def main():
+    # 无控制台模式（windowed 打包）下 stdout/stderr 为 None，避免 print 报错
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(
+                os.devnull, "w", encoding="utf-8", errors="replace"
+            ))
+
     if os.name == "nt":
         # 控制台使用 UTF-8，避免中文日志乱码
         os.system("chcp 65001 >nul")
@@ -635,14 +685,19 @@ def main():
                     pass
 
     port = int(os.environ.get("PORT", 5000))
+    headless = (
+        os.environ.get("LINGUALEARN_NO_BROWSER") == "1"
+        or os.environ.get("ENGLISH_STUDY_NO_BROWSER") == "1"
+    )
 
-    # 单实例：已在运行则只打开浏览器，避免端口冲突后闪退
+    # 单实例：已在运行则只打开窗口，避免端口冲突后闪退
     if _instance_running(port):
-        if not (os.environ.get("LINGUALEARN_NO_BROWSER") == "1"
-                or os.environ.get("ENGLISH_STUDY_NO_BROWSER") == "1"):
+        print(f"{APP_NAME} 已在运行: http://127.0.0.1:{port}")
+        if headless:
+            return
+        if not _open_window(port):
             import webbrowser
             webbrowser.open(f"http://127.0.0.1:{port}")
-        print(f"{APP_NAME} 已在运行: http://127.0.0.1:{port}")
         return
 
     init_db()
@@ -684,15 +739,24 @@ def main():
     print(f"  日志目录: {LOG_DIR}")
     print(f"{'='*50}\n")
 
-    if getattr(sys, "frozen", False) and not (
-        os.environ.get("LINGUALEARN_NO_BROWSER") == "1"
-        or os.environ.get("ENGLISH_STUDY_NO_BROWSER") == "1"
-    ):
-        import threading
-        import webbrowser
-        threading.Timer(1.5, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+    # 无窗口模式（测试 / 服务器场景）：直接前台运行 Flask
+    if headless:
+        _serve(port)
+        return
 
-    app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False)
+    # 先启动本地服务，再开独立桌面窗口；窗口不可用时回退浏览器
+    server = threading.Thread(target=_serve, args=(port,), daemon=True)
+    server.start()
+    if _wait_ready(port) and _open_window(port):
+        return
+
+    import webbrowser
+    webbrowser.open(f"http://127.0.0.1:{port}")
+    try:
+        while server.is_alive():
+            server.join(1.0)
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":
