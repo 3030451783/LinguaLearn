@@ -10,7 +10,7 @@ from datetime import datetime
 
 from flask import Blueprint, jsonify, request
 
-from config import BACKUP_DIR, STORAGE_DIR, APP_VERSION
+from config import BACKUP_DIR, STORAGE_DIR, LOG_DIR, APP_VERSION
 from models.database import get_setting, set_setting
 from .common import runtime_logger
 
@@ -34,6 +34,29 @@ def _is_newer(remote, current):
     if not remote:
         return False
     return _version_tuple(remote) > _version_tuple(current)
+
+
+UPDATE_HISTORY_FILE = os.path.join(LOG_DIR, "update_history.jsonl")
+
+
+def _record_update(result):
+    """把一次检查结果追加到本地更新记录（JSONL，一行一条）"""
+    entry = {
+        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "current": result.get("current", ""),
+        "latest": result.get("latest", ""),
+        "available": bool(result.get("available")),
+        "url": result.get("url", ""),
+        "result": "error" if result.get("error") else "ok",
+    }
+    if result.get("error"):
+        entry["error"] = str(result["error"])[:300]
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        with open(UPDATE_HISTORY_FILE, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception as e:
+        runtime_logger.warning("写入更新记录失败: %s", e)
 
 
 # ---------- AI 配置 ----------
@@ -235,10 +258,12 @@ def api_system_update_check():
 
     if payload is None:
         result["error"] = "检查失败：" + "；".join(errors)
+        _record_update(result)
         return jsonify(result)
 
     if not isinstance(payload, dict):
         result["error"] = "更新清单格式错误"
+        _record_update(result)
         return jsonify(result)
 
     latest = str(payload.get("version") or "").strip()
@@ -246,7 +271,36 @@ def api_system_update_check():
     result["url"] = str(payload.get("url") or "").strip()
     result["notes"] = str(payload.get("notes") or "").strip()[:500]
     result["available"] = _is_newer(latest, APP_VERSION)
+    _record_update(result)
     return jsonify(result)
+
+
+@bp.route("/api/system/update_history")
+def api_system_update_history():
+    """读取本地更新检查记录，最新的在前"""
+    try:
+        limit = max(1, min(50, int(request.args.get("limit", 10))))
+    except (TypeError, ValueError):
+        limit = 10
+
+    items = []
+    try:
+        with open(UPDATE_HISTORY_FILE, "r", encoding="utf-8") as f:
+            lines = f.readlines()[-limit:]
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                items.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
+    items.reverse()
+    return jsonify({"success": True, "items": items})
 
 
 # ---------- 数据备份 / 恢复 ----------

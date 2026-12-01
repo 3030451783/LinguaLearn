@@ -8,7 +8,7 @@ import logging
 import shutil
 import threading
 import traceback
-from logging.handlers import RotatingFileHandler
+from logging.handlers import TimedRotatingFileHandler
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -90,20 +90,31 @@ def _setup_runtime_dirs():
     for d in (STORAGE_DIR, LOG_DIR, BACKUP_DIR, EXPORT_DIR):
         os.makedirs(d, exist_ok=True)
 
-    handler = RotatingFileHandler(
-        os.path.join(LOG_DIR, "app.log"),
-        maxBytes=2 * 1024 * 1024, backupCount=5, encoding="utf-8"
-    )
-    handler.setFormatter(logging.Formatter(
+    fmt = logging.Formatter(
         "%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"
-    ))
+    )
+
+    # 按天轮转：INFO 及以上写 app.log，WARNING 及以上另写 error.log
+    handler = TimedRotatingFileHandler(
+        os.path.join(LOG_DIR, "app.log"),
+        when="midnight", backupCount=14, encoding="utf-8"
+    )
+    handler.setFormatter(fmt)
     handler.setLevel(logging.INFO)
+
+    error_handler = TimedRotatingFileHandler(
+        os.path.join(LOG_DIR, "error.log"),
+        when="midnight", backupCount=30, encoding="utf-8"
+    )
+    error_handler.setFormatter(fmt)
+    error_handler.setLevel(logging.WARNING)
 
     logger = logging.getLogger("lingualearn")
     logger.setLevel(logging.INFO)
     if not logger.handlers:
         logger.addHandler(handler)
-    app.logger.handlers = [handler]
+        logger.addHandler(error_handler)
+    app.logger.handlers = [handler, error_handler]
     app.logger.setLevel(logging.INFO)
     return logger
 
