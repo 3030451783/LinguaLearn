@@ -1,10 +1,12 @@
 ; LinguaLearn Windows 安装包脚本（Inno Setup 6）
 ; 编译前请先执行 PyInstaller 打包，确保 ..\release\LinguaLearn\LinguaLearn.exe 存在。
 ; 编译命令：iscc build\installer.iss
-; 输出：release\installer\LinguaLearn-Setup-2.1.4.exe
+; 输出：release\installer\LinguaLearn-Setup-<版本>.exe
 
 #define MyAppName "LinguaLearn"
+#ifndef MyAppVersion
 #define MyAppVersion "2.1.4"
+#endif
 #define MyAppPublisher "LinguaLearn"
 #define MyAppExeName "LinguaLearn.exe"
 

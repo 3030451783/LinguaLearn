@@ -14,6 +14,28 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# ---------- 0. 版本统一：以 config.py 为唯一来源并校验三处一致 ----------
+$configText = Get-Content "config.py" -Raw -Encoding UTF8
+if ($configText -match 'APP_VERSION\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
+    $appVersion = $Matches[1]
+} else {
+    throw "0x01 无法从 config.py 读取 APP_VERSION"
+}
+
+$issText = Get-Content "build\installer.iss" -Raw -Encoding UTF8
+if ($issText -match '#define\s+MyAppVersion\s+"([^"]+)"') {
+    if ($Matches[1] -ne $appVersion) {
+        throw "0x02 版本不一致：installer.iss=$($Matches[1])，config.py=$appVersion"
+    }
+}
+
+$latestVersion = (Get-Content "latest.json" -Raw -Encoding UTF8 | ConvertFrom-Json).version
+if ($latestVersion -ne $appVersion) {
+    throw "0x03 版本不一致：latest.json=$latestVersion，config.py=$appVersion"
+}
+
+Write-Host "[build] 版本 $appVersion 三处一致，校验通过"
+
 # ---------- 1. 关闭正在运行的旧版本，避免文件被占用 ----------
 $running = Get-Process -Name LinguaLearn -ErrorAction SilentlyContinue
 if ($running) {
@@ -97,8 +119,8 @@ if (-not $iscc) {
     $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if ($iscc) {
-    Write-Host "[build] Inno Setup 安装包"
-    & $iscc "build\installer.iss"
+    Write-Host "[build] Inno Setup 安装包 $appVersion"
+    & $iscc "/DMyAppVersion=$appVersion" "build\installer.iss"
     if ($LASTEXITCODE -ne 0) { throw "安装包编译失败" }
     $setup = Get-ChildItem "release\installer\LinguaLearn-Setup-*.exe" |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
