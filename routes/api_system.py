@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """系统级接口：AI 配置状态、数据备份 / 恢复 / 快照 / 清空"""
+import base64
 import json
 import os
 import re
@@ -172,6 +173,39 @@ def api_system_update_url():
     return jsonify({"success": True, "url": url})
 
 
+def _fetch_manifest(url):
+    req = urllib.request.Request(
+        url, headers={"User-Agent": f"LinguaLearn/{APP_VERSION}"}
+    )
+    # 使用系统默认 CA；部分旧版 certifi 包缺少 GitHub 根证书。
+    with urllib.request.urlopen(req, timeout=6) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+_RAW_GITHUB = re.compile(
+    r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$"
+)
+
+
+def _fetch_manifest_via_api(url):
+    """raw.githubusercontent.com 不可达时，经 GitHub API 读取同一文件"""
+    match = _RAW_GITHUB.match(url)
+    if not match:
+        return None
+    owner, repo, ref, path = match.groups()
+    api = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}?ref={ref}"
+    req = urllib.request.Request(api, headers={
+        "User-Agent": f"LinguaLearn/{APP_VERSION}",
+        "Accept": "application/vnd.github+json",
+    })
+    with urllib.request.urlopen(req, timeout=6) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    content = payload.get("content") or ""
+    if not content:
+        return None
+    return json.loads(base64.b64decode(content).decode("utf-8"))
+
+
 @bp.route("/api/system/update_check")
 def api_system_update_check():
     """读取更新清单并与当前版本比较；未配置时直接返回不可用"""
@@ -188,15 +222,19 @@ def api_system_update_check():
     if not url:
         return jsonify(result)
 
+    payload = None
+    errors = []
     try:
-        req = urllib.request.Request(
-            url, headers={"User-Agent": f"LinguaLearn/{APP_VERSION}"}
-        )
-        # 使用系统默认 CA；部分旧版 certifi 包缺少 GitHub 根证书。
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
+        payload = _fetch_manifest(url)
     except Exception as e:
-        result["error"] = f"检查失败：{type(e).__name__}：{str(e)[:160]}"
+        errors.append(f"{type(e).__name__}：{str(e)[:110]}")
+        try:
+            payload = _fetch_manifest_via_api(url)
+        except Exception as e2:
+            errors.append(f"API {type(e2).__name__}：{str(e2)[:110]}")
+
+    if payload is None:
+        result["error"] = "检查失败：" + "；".join(errors)
         return jsonify(result)
 
     if not isinstance(payload, dict):

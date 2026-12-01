@@ -25,6 +25,7 @@ release/
 dist/
 build/*
 !build/LinguaLearn.spec
+!build/LinguaLearn-onefile.spec
 !build/installer.iss
 *.exe
 *.msi

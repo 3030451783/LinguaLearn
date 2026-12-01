@@ -27,6 +27,9 @@ def _data_home():
         # release/LinguaLearn/LinguaLearn.exe -> 项目根
         if os.path.basename(parent).lower() == "release":
             return os.path.dirname(parent)
+        # release/LinguaLearn.exe（单文件）-> 项目根，与目录版共用数据
+        if os.path.basename(exe_dir).lower() == "release":
+            return parent
         return exe_dir
     return BASE_DIR
 
