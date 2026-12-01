@@ -74,7 +74,7 @@
                 <p class="text-xs text-gray-500 mt-1">根据英文注释输入单词</p>
             </button>
         </div>
-        <p class="text-xs text-gray-400 mt-2">英文注释首次由本地 AI 生成并缓存，需等待几秒；无 AI 时显示中文释义（日语单词使用中文释义）</p>
+        <p class="text-xs text-gray-400 mt-2">英文注释首次由本地 AI 生成并缓存，需等待几秒；无 AI 时点击「显示中文释义」查看（日语单词同样默认隐藏中文）</p>
     </div>
 
     <!-- 每日目标 -->
@@ -193,7 +193,13 @@
             <p class="text-[11px] tracking-widest text-gray-400 uppercase mb-1">Definition</p>
             <p id="definitionText" class="text-lg md:text-xl text-gray-800 leading-relaxed">加载中…</p>
         </div>
-        <p id="meaningText" class="text-sm text-gray-500 mt-3 text-center leading-relaxed"></p>
+        <div class="mt-3 flex items-center justify-center">
+            <button type="button" id="showMeaningBtn" onclick="toggleMeaning()"
+                    class="text-xs px-3 py-1.5 rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition">
+                显示中文释义
+            </button>
+        </div>
+        <p id="meaningText" class="hidden text-sm text-gray-500 mt-2 text-center leading-relaxed"></p>
 
         <div class="mt-6">
             <input id="spellInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -622,6 +628,13 @@ function setDefinition(text, muted) {
         : 'text-lg md:text-xl text-gray-800 leading-relaxed';
 }
 
+function toggleMeaning() {
+    const el = document.getElementById('meaningText');
+    const btn = document.getElementById('showMeaningBtn');
+    const nowHidden = el.classList.toggle('hidden');
+    btn.textContent = nowHidden ? '显示中文释义' : '隐藏中文释义';
+}
+
 function fetchDefinition(word, applyNow) {
     if (!IS_EN || !word || defCache[word.id] || word.definition) return;
     fetch('/api/word/definition?word_id=' + word.id)
@@ -634,11 +647,11 @@ function fetchDefinition(word, applyNow) {
                     setDefinition(definition, false);
                 }
             } else if (applyNow) {
-                setDefinition('英文注释暂不可用，已显示中文释义', true);
+                setDefinition('英文注释暂不可用，可点击下方查看中文释义', true);
             }
         })
         .catch(() => {
-            if (applyNow) setDefinition('英文注释暂不可用，已显示中文释义', true);
+            if (applyNow) setDefinition('英文注释暂不可用，可点击下方查看中文释义', true);
         });
 }
 
@@ -674,6 +687,8 @@ function render() {
     }
 
     document.getElementById('meaningText').textContent = w.meaning || '';
+    document.getElementById('meaningText').classList.add('hidden');
+    document.getElementById('showMeaningBtn').textContent = '显示中文释义';
     document.getElementById('currentIdx').textContent = idx + 1;
     document.getElementById('progressBar').style.width = (idx / TOTAL * 100) + '%';
 
