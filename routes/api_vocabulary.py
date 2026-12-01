@@ -100,6 +100,24 @@ def api_word_master():
     return jsonify({"success": True})
 
 
+@bp.route("/api/word/definition")
+def api_word_definition():
+    """获取单词英文注释（首次调用由 AI 生成并缓存）"""
+    try:
+        word_id = int(request.args.get("word_id"))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "word_id 无效"}), 400
+
+    from services.word_definition import ensure_definition
+
+    definition = ensure_definition(word_id)
+    return jsonify({
+        "success": True,
+        "word_id": word_id,
+        "definition": definition,
+    })
+
+
 @bp.route("/api/daily_plan", methods=["POST"])
 def api_daily_plan():
     """调整每日新词 / 复习目标"""

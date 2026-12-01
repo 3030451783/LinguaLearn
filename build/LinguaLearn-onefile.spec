@@ -34,7 +34,7 @@ a = Analysis(
         'data.writing_pack1', 'data.writing_pack2', 'data.writing_pack3', 'data.writing_pack4',
         'services.grammar', 'services.ai_writer', 'services.ai_tutor', 'services.ai_runtime',
         'services.secure_store', 'services.ai_explain', 'services.ai_coach',
-        'services.ai_content', 'services.fsrs',
+        'services.ai_content', 'services.fsrs', 'services.word_definition',
         'services.tts', 'services.report',
         'edge_tts', 'aiohttp', 'certifi',
         'webview', 'webview.platforms.winforms', 'webview.platforms.edgechromium',

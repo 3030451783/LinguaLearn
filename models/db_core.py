@@ -354,6 +354,18 @@ def _create_schema():
             )
         """)
 
+        # 单词英文注释缓存（按 word + language 缓存，供“看注释拼写”模式使用）
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS word_definitions (
+                word TEXT NOT NULL,
+                language TEXT DEFAULT 'en',
+                definition TEXT NOT NULL,
+                model TEXT,
+                created_at TEXT DEFAULT (datetime('now')),
+                UNIQUE(word, language)
+            )
+        """)
+
         # ---- 兼容旧库：补齐 language 列 ----
         def ensure_column(table, column, ddl):
             cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}

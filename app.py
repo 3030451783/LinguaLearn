@@ -344,6 +344,9 @@ def vocabulary():
     mode = request.args.get("mode", "new")  # review / new
     if mode not in ("review", "new"):
         mode = "new"
+    style = request.args.get("style", "card")  # card / spell
+    if style not in ("card", "spell"):
+        style = "card"
 
     daily_new, daily_review = daily_plan()
     started = request.args.get("start") == "1"
@@ -353,7 +356,7 @@ def vocabulary():
     if not started:
         return render_template(
             "vocabulary.html",
-            setup=True, mode=mode, words=[], no_more=False,
+            setup=True, mode=mode, style=style, words=[], no_more=False,
             daily_new=daily_new, daily_review=daily_review,
             today_progress=progress,
         )
@@ -380,7 +383,7 @@ def vocabulary():
             message = "🎉 今天的新词已经学完了！"
         return render_template(
             "vocabulary.html",
-            setup=False, words=[], mode=mode, no_more=True,
+            setup=False, words=[], mode=mode, style=style, no_more=True,
             daily_new=daily_new, daily_review=daily_review,
             today_progress=get_today_progress(),
             next_due=get_next_due_review(),
@@ -389,7 +392,7 @@ def vocabulary():
 
     return render_template(
         "vocabulary.html",
-        setup=False, words=words, mode=mode, no_more=False,
+        setup=False, words=words, mode=mode, style=style, no_more=False,
         daily_new=daily_new, daily_review=daily_review,
         today_progress=get_today_progress(),
     )

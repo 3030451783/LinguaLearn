@@ -59,6 +59,24 @@
         </div>
     </div>
 
+    <!-- 学习方式 -->
+    <div class="mt-7">
+        <p class="text-sm font-semibold text-gray-700 mb-3">学习方式</p>
+        <div class="grid grid-cols-2 gap-3">
+            <button type="button" data-style="card" onclick="selectStyle('card')"
+                    class="style-tile text-left rounded-2xl border-2 p-4 transition">
+                <p class="font-bold text-gray-900">卡片记忆</p>
+                <p class="text-xs text-gray-500 mt-1">翻卡看释义，标记认识程度</p>
+            </button>
+            <button type="button" data-style="spell" onclick="selectStyle('spell')"
+                    class="style-tile text-left rounded-2xl border-2 p-4 transition">
+                <p class="font-bold text-gray-900">看注释拼写</p>
+                <p class="text-xs text-gray-500 mt-1">根据英文注释输入单词</p>
+            </button>
+        </div>
+        <p class="text-xs text-gray-400 mt-2">英文注释首次由本地 AI 生成并缓存，需等待几秒；无 AI 时显示中文释义（日语单词使用中文释义）</p>
+    </div>
+
     <!-- 每日目标 -->
     <div class="mt-7">
         <div class="flex items-center justify-between mb-3">
@@ -142,6 +160,113 @@
     {% endif %}
 </div>
 
+{% else %}
+{% if style == 'spell' %}
+<!-- ==================== 看注释拼写 ==================== -->
+<div class="flex items-center justify-between mb-4">
+    <a href="{{ url_for('vocabulary') }}" class="text-white/80 hover:text-white text-sm flex items-center gap-1">
+        <span class="text-lg">‹</span> 今日计划
+    </a>
+    <div class="flex items-center gap-3 text-white">
+        <span class="text-xs px-2.5 py-1 rounded-full bg-white/20">
+            {{ '新词' if mode == 'new' else '复习' }} · 拼写
+        </span>
+        <span class="text-sm font-semibold"><span id="currentIdx">1</span> / {{ words|length }}</span>
+    </div>
+</div>
+
+<div class="h-1.5 rounded-full bg-white/25 overflow-hidden mb-5">
+    <div id="progressBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+</div>
+
+<div id="spellCard" class="bg-white/95 backdrop-blur rounded-3xl shadow-xl min-h-[430px] p-8 md:p-10 flex flex-col">
+    <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <span class="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">{{ exam_info.name }}</span>
+            <span id="posBadge" class="hidden text-xs px-2.5 py-1 rounded-full bg-amber-50 text-amber-700"></span>
+        </div>
+        <span class="text-xs text-gray-400">根据释义写出单词</span>
+    </div>
+
+    <div class="flex-1 flex flex-col justify-center -mt-2">
+        <div id="definitionWrap" class="rounded-2xl bg-gray-50 px-5 py-4">
+            <p class="text-[11px] tracking-widest text-gray-400 uppercase mb-1">Definition</p>
+            <p id="definitionText" class="text-lg md:text-xl text-gray-800 leading-relaxed">加载中…</p>
+        </div>
+        <p id="meaningText" class="text-sm text-gray-500 mt-3 text-center leading-relaxed"></p>
+
+        <div class="mt-6">
+            <input id="spellInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="输入单词"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault(); submitSpell();}"
+                   class="w-full rounded-2xl border-2 border-gray-200 px-4 py-3 text-center text-xl font-semibold tracking-wide focus:outline-none focus:border-gray-900">
+            <p id="spellFeedback" class="text-sm mt-2 h-5 text-center"></p>
+        </div>
+    </div>
+
+    <div id="spellActions" class="grid grid-cols-3 gap-3">
+        <button type="button" onclick="skipWord()"
+                class="py-3 rounded-2xl bg-gray-100 text-gray-600 font-semibold hover:bg-gray-200 transition">不会</button>
+        <button type="button" onclick="submitSpell()"
+                class="col-span-2 py-3 rounded-2xl bg-gray-900 text-white font-semibold hover:bg-black transition">检查</button>
+    </div>
+
+    <div id="revealArea" class="hidden mt-5 rounded-2xl bg-emerald-50/70 p-4">
+        <div class="flex items-center justify-center gap-2 flex-wrap">
+            <p id="wordReveal" class="text-2xl font-bold text-gray-900 break-all"></p>
+            <button type="button" onclick="speakReveal()"
+                    class="w-8 h-8 rounded-full bg-white hover:bg-gray-100 text-gray-600 flex items-center justify-center transition"
+                    title="朗读单词">🔊</button>
+            <p id="phoneticReveal" class="text-sm text-gray-500"></p>
+        </div>
+        <p id="exampleReveal" class="hidden text-sm text-gray-600 mt-2 text-center leading-relaxed"></p>
+        <button type="button" onclick="nextSpell()"
+                class="w-full mt-4 py-3 rounded-2xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition">下一个</button>
+    </div>
+</div>
+
+<div id="spellStats" class="grid grid-cols-4 gap-3 mt-5">
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-emerald-600" id="correctCount">0</p>
+        <p class="text-[11px] text-gray-500">正确</p>
+    </div>
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-amber-500" id="nearCount">0</p>
+        <p class="text-[11px] text-gray-500">接近</p>
+    </div>
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-gray-700" id="wrongCount">0</p>
+        <p class="text-[11px] text-gray-500">错误</p>
+    </div>
+    <div class="bg-white/90 rounded-2xl py-3 text-center">
+        <p class="text-lg font-bold text-gray-900" id="accuracy">-</p>
+        <p class="text-[11px] text-gray-500">正确率</p>
+    </div>
+</div>
+
+<div id="spellDone" class="hidden bg-white/95 backdrop-blur rounded-3xl shadow-xl p-10 text-center">
+    <div class="w-20 h-20 mx-auto rounded-full bg-emerald-100 flex items-center justify-center text-4xl">✓</div>
+    <h3 class="text-2xl font-bold text-gray-900 mt-5">本组拼写完成</h3>
+    <p class="text-gray-500 mt-2">共 <span id="doneTotal">0</span> 个词，正确率 <span id="doneRate">0</span>%</p>
+    <div class="grid grid-cols-3 gap-3 mt-7">
+        <div class="rounded-2xl bg-emerald-50 p-4">
+            <p class="text-xs text-emerald-600">正确</p>
+            <p class="text-2xl font-bold text-emerald-700 mt-1" id="doneCorrect">0</p>
+        </div>
+        <div class="rounded-2xl bg-amber-50 p-4">
+            <p class="text-xs text-amber-600">接近</p>
+            <p class="text-2xl font-bold text-amber-700 mt-1" id="doneNear">0</p>
+        </div>
+        <div class="rounded-2xl bg-gray-50 p-4">
+            <p class="text-xs text-gray-500">错误</p>
+            <p class="text-2xl font-bold text-gray-800 mt-1" id="doneWrong">0</p>
+        </div>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-3 justify-center mt-8">
+        <a href="{{ url_for('vocabulary') }}" class="px-6 py-3 rounded-2xl bg-gray-900 text-white font-semibold">调整计划</a>
+        <a href="{{ url_for('dashboard') }}" class="px-6 py-3 rounded-2xl bg-gray-100 text-gray-700 font-semibold">返回仪表盘</a>
+    </div>
+</div>
 {% else %}
 <!-- ==================== 卡片学习 ==================== -->
 <div class="flex items-center justify-between mb-4">
@@ -321,6 +446,7 @@
     <p id="nextDueHint" class="hidden text-sm text-indigo-600 font-medium mt-2"></p>
 </div>
 
+{% endif %}
 <!-- 轻提示 -->
 <div id="toast" class="fixed left-1/2 bottom-10 -translate-x-1/2 px-4 py-2 rounded-full bg-gray-900 text-white text-sm opacity-0 pointer-events-none transition"></div>
 
@@ -332,7 +458,7 @@
 {% if setup %}
 <script>
 let selectedMode = "{{ mode }}";
-let selectedGoal = {{ daily_new }};
+let selectedStyle = "{{ style }}";let selectedGoal = {{ daily_new }};
 let selectedReview = {{ daily_review }};
 
 function paintModes() {
@@ -346,6 +472,19 @@ function paintModes() {
 function selectMode(mode) {
     selectedMode = mode;
     paintModes();
+}
+
+function paintStyles() {
+    document.querySelectorAll('.style-tile').forEach(el => {
+        const active = el.dataset.style === selectedStyle;
+        el.classList.toggle('border-gray-900', active);
+        el.classList.toggle('bg-gray-50', active);
+        el.classList.toggle('border-gray-200', !active);
+    });
+}
+function selectStyle(style) {
+    selectedStyle = style;
+    paintStyles();
 }
 
 function paintGoals() {
@@ -420,13 +559,273 @@ function selectReview(n) {
 }
 
 function startStudy() {
-    const params = new URLSearchParams({ mode: selectedMode, start: '1' });
+    const params = new URLSearchParams({
+        mode: selectedMode,
+        style: selectedStyle,
+        start: '1'
+    });
     window.location.href = '/vocabulary?' + params.toString();
 }
 
 paintModes();
+paintStyles();
 paintGoals();
 paintReviews();
+</script>
+{% elif style == 'spell' and not no_more %}
+<script>
+const WORDS = {{ words|tojson }};
+const MODE = "{{ mode }}";
+const LANG_CODE = "{{ lang_code }}";
+const IS_EN = LANG_CODE.indexOf('en') === 0;
+const TOTAL = WORDS.length;
+
+let idx = 0;
+let answered = false;
+let resultKind = "";
+let counts = { correct: 0, near: 0, wrong: 0 };
+const defCache = {};
+
+function normalizeSpell(text) {
+    return (text || '').normalize('NFKC').toLowerCase().replace(/[\s\-'’._]/g, '');
+}
+
+function levenshtein(a, b) {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+        const cur = [i];
+        for (let j = 1; j <= b.length; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        }
+        prev = cur;
+    }
+    return prev[b.length];
+}
+
+function isNearMiss(answer, target) {
+    const distance = levenshtein(answer, target);
+    if (target.length >= 8) return distance <= 2;
+    if (target.length >= 4) return distance <= 1;
+    return false;
+}
+
+function setDefinition(text, muted) {
+    const el = document.getElementById('definitionText');
+    if (!el) return;
+    el.textContent = text;
+    el.className = muted
+        ? 'text-sm text-gray-400 leading-relaxed'
+        : 'text-lg md:text-xl text-gray-800 leading-relaxed';
+}
+
+function fetchDefinition(word, applyNow) {
+    if (!IS_EN || !word || defCache[word.id] || word.definition) return;
+    fetch('/api/word/definition?word_id=' + word.id)
+        .then(res => res.json())
+        .then(d => {
+            const definition = ((d && d.definition) || '').trim();
+            if (definition) {
+                defCache[word.id] = definition;
+                if (applyNow && WORDS[idx] && WORDS[idx].id === word.id) {
+                    setDefinition(definition, false);
+                }
+            } else if (applyNow) {
+                setDefinition('英文注释暂不可用，已显示中文释义', true);
+            }
+        })
+        .catch(() => {
+            if (applyNow) setDefinition('英文注释暂不可用，已显示中文释义', true);
+        });
+}
+
+function prefetchNext() {
+    const next = WORDS[idx + 1];
+    if (next) fetchDefinition(next, false);
+}
+
+function render() {
+    const w = WORDS[idx];
+    if (!w) return;
+
+    answered = false;
+    resultKind = "";
+
+    const input = document.getElementById('spellInput');
+    input.value = '';
+    input.disabled = false;
+    setTimeout(() => input.focus(), 30);
+
+    const feedback = document.getElementById('spellFeedback');
+    feedback.textContent = '';
+    feedback.className = 'text-sm mt-2 h-5 text-center';
+    document.getElementById('spellActions').classList.remove('hidden');
+    document.getElementById('revealArea').classList.add('hidden');
+
+    const pos = document.getElementById('posBadge');
+    if (w.pos) {
+        pos.textContent = w.pos;
+        pos.classList.remove('hidden');
+    } else {
+        pos.classList.add('hidden');
+    }
+
+    document.getElementById('meaningText').textContent = w.meaning || '';
+    document.getElementById('currentIdx').textContent = idx + 1;
+    document.getElementById('progressBar').style.width = (idx / TOTAL * 100) + '%';
+
+    const definitionWrap = document.getElementById('definitionWrap');
+    if (IS_EN) {
+        definitionWrap.classList.remove('hidden');
+        const cached = defCache[w.id] || (w.definition || '').trim();
+        if (cached) {
+            setDefinition(cached, false);
+        } else {
+            setDefinition('英文注释生成中…', true);
+            fetchDefinition(w, true);
+        }
+        prefetchNext();
+    } else {
+        definitionWrap.classList.add('hidden');
+    }
+}
+
+function updateStats() {
+    document.getElementById('correctCount').textContent = counts.correct;
+    document.getElementById('nearCount').textContent = counts.near;
+    document.getElementById('wrongCount').textContent = counts.wrong;
+    const total = counts.correct + counts.near + counts.wrong;
+    const score = counts.correct + counts.near * 0.5;
+    document.getElementById('accuracy').textContent =
+        total ? Math.round(score / total * 100) + '%' : '-';
+}
+
+function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.opacity = '0'; }, 1200);
+}
+
+function finish(kind, w) {
+    answered = true;
+    resultKind = kind;
+    counts[kind]++;
+
+    const feedback = document.getElementById('spellFeedback');
+    const labels = {
+        correct: '✅ 拼写正确',
+        near: '🟡 拼写接近，注意拼写',
+        wrong: '❌ 答案不对，记一下'
+    };
+    const colors = {
+        correct: 'text-emerald-600',
+        near: 'text-amber-600',
+        wrong: 'text-red-500'
+    };
+    feedback.textContent = labels[kind];
+    feedback.className = 'text-sm mt-2 h-5 text-center font-medium ' + colors[kind];
+
+    document.getElementById('spellInput').disabled = true;
+    document.getElementById('spellActions').classList.add('hidden');
+
+    document.getElementById('wordReveal').textContent = w.word;
+    document.getElementById('phoneticReveal').textContent = w.phonetic || '';
+    const example = document.getElementById('exampleReveal');
+    if (w.example) {
+        example.textContent = w.example;
+        example.classList.remove('hidden');
+    } else {
+        example.classList.add('hidden');
+    }
+    document.getElementById('revealArea').classList.remove('hidden');
+    updateStats();
+}
+
+function submitSpell() {
+    if (answered) return;
+    const w = WORDS[idx];
+    if (!w) return;
+    const raw = document.getElementById('spellInput').value;
+    if (!raw.trim()) {
+        toast('请先输入单词');
+        return;
+    }
+    const target = normalizeSpell(w.word);
+    const answer = normalizeSpell(raw);
+    let kind = 'wrong';
+    if (answer === target) kind = 'correct';
+    else if (isNearMiss(answer, target)) kind = 'near';
+    finish(kind, w);
+}
+
+function skipWord() {
+    if (answered) return;
+    const w = WORDS[idx];
+    if (w) finish('wrong', w);
+}
+
+function nextSpell() {
+    if (!answered) return;
+    const w = WORDS[idx];
+    if (!w) return;
+    const kind = resultKind;
+
+    fetch(MODE === 'new' ? '/api/mark_new_word' : '/api/mark_word', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            word_id: w.id,
+            known: kind === 'correct',
+            fuzzy: kind === 'near',
+            minutes: MODE === 'new' ? 2 : 1
+        })
+    }).then(res => {
+        if (!res.ok) throw new Error('save failed');
+        return res.json();
+    }).then(d => {
+        if (d && d.next_label) toast('下次复习：' + d.next_label);
+        idx++;
+        if (idx >= TOTAL) { showDone(); return; }
+        render();
+    }).catch(() => toast('保存失败，本次作答未记录，请重试'));
+}
+
+function speakReveal() {
+    const w = WORDS[idx];
+    if (w) speak(w.word);
+}
+
+function showDone() {
+    document.getElementById('spellCard').classList.add('hidden');
+    document.getElementById('spellStats').classList.add('hidden');
+    document.getElementById('progressBar').style.width = '100%';
+    const panel = document.getElementById('spellDone');
+    panel.classList.remove('hidden');
+
+    const total = counts.correct + counts.near + counts.wrong;
+    const score = counts.correct + counts.near * 0.5;
+    document.getElementById('doneTotal').textContent = total;
+    document.getElementById('doneRate').textContent =
+        total ? Math.round(score / total * 100) : 0;
+    document.getElementById('doneCorrect').textContent = counts.correct;
+    document.getElementById('doneNear').textContent = counts.near;
+    document.getElementById('doneWrong').textContent = counts.wrong;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && answered) {
+        e.preventDefault();
+        nextSpell();
+    }
+});
+
+render();
 </script>
 {% elif not no_more %}
 <script>
