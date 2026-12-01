@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
 """系统级接口：AI 配置状态、数据备份 / 恢复 / 快照 / 清空"""
 import base64
+import io
 import json
 import os
+import platform
 import re
+import sys
 import urllib.error
 import urllib.request
+import zipfile
 from datetime import datetime
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 
 from config import BACKUP_DIR, STORAGE_DIR, LOG_DIR, APP_VERSION
 from models.database import get_setting, set_setting
@@ -301,6 +305,85 @@ def api_system_update_history():
         pass
     items.reverse()
     return jsonify({"success": True, "items": items})
+
+
+# ---------- 日志与诊断 ----------
+
+@bp.route("/api/system/logs")
+def api_system_logs():
+    """列出本地日志文件"""
+    items = []
+    try:
+        names = sorted(os.listdir(LOG_DIR))
+    except OSError:
+        names = []
+    for name in names:
+        path = os.path.join(LOG_DIR, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        items.append({
+            "name": name,
+            "size": st.st_size,
+            "mtime": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
+        })
+    return jsonify({"success": True, "dir": LOG_DIR, "items": items})
+
+
+@bp.route("/api/system/logs/export")
+def api_system_logs_export():
+    """打包日志与运行环境，便于反馈问题时定位"""
+    buf = io.BytesIO()
+    total = 0
+    limit = 30 * 1024 * 1024
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        try:
+            names = sorted(os.listdir(LOG_DIR))
+        except OSError:
+            names = []
+        for name in names:
+            path = os.path.join(LOG_DIR, name)
+            if not os.path.isfile(path):
+                continue
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            if total + size > limit:
+                continue
+            zf.write(path, arcname=f"logs/{name}")
+            total += size
+
+        diag = {
+            "app": "lingualearn",
+            "app_version": APP_VERSION,
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "platform": platform.platform(),
+            "python": sys.version,
+            "storage_dir": STORAGE_DIR,
+            "log_dir": LOG_DIR,
+        }
+        zf.writestr("diagnostics.json", json.dumps(diag, ensure_ascii=False, indent=2))
+
+    buf.seek(0)
+    filename = f"LinguaLearn-diagnostics-{datetime.now():%Y%m%d-%H%M%S}.zip"
+    return send_file(buf, as_attachment=True, download_name=filename,
+                     mimetype="application/zip")
+
+
+@bp.route("/api/system/logs/open", methods=["POST"])
+def api_system_logs_open():
+    """在文件管理器中打开日志目录（仅本机调用）"""
+    try:
+        if os.name == "nt":
+            os.startfile(LOG_DIR)
+            return jsonify({"success": True, "dir": LOG_DIR})
+        return jsonify({"success": False, "error": "仅支持 Windows"}), 400
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)[:200]}), 500
 
 
 # ---------- 数据备份 / 恢复 ----------

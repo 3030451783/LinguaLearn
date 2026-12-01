@@ -346,6 +346,14 @@
                 <p class="font-semibold text-gray-700 mb-1">🗂️ 本地更新记录</p>
                 <div id="updateHistory" class="text-xs text-gray-500">加载中…</div>
             </div>
+            <div class="border-t pt-3 mt-1">
+                <p class="font-semibold text-gray-700 mb-1">🧰 诊断与日志</p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="openLogDir()" class="btn-secondary text-sm">打开日志目录</button>
+                    <a href="/api/system/logs/export" class="btn-secondary text-sm inline-flex items-center">导出诊断包</a>
+                </div>
+                <div id="logDirHint" class="text-xs text-gray-400 mt-2"></div>
+            </div>
             <div class="flex justify-between">
                 <span>技术栈</span>
                 <span class="font-medium">Python + Flask + SQLite</span>
@@ -893,6 +901,16 @@ function loadUpdateHistory() {
 }
 
 loadUpdateHistory();
+
+function openLogDir() {
+    const hint = document.getElementById('logDirHint');
+    fetch('/api/system/logs/open', { method: 'POST' })
+        .then(r => r.json())
+        .then(d => {
+            hint.textContent = d.success ? ('已打开：' + d.dir) : ('打开失败：' + (d.error || '未知错误'));
+        })
+        .catch(() => { hint.textContent = '打开失败'; });
+}
 
 function checkUpdate() {
     const box = document.getElementById('updateResult');

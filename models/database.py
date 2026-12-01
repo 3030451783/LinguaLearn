@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """数据库层 - SQLite 封装"""
+import glob
 import json
+import logging
+import shutil
 import sqlite3
 import os
 from datetime import datetime, timedelta
@@ -8,7 +11,7 @@ from contextlib import contextmanager
 
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import DB_PATH, LANGUAGES, DEFAULT_LANGUAGE
+from config import DB_PATH, BACKUP_DIR, LANGUAGES, DEFAULT_LANGUAGE
 
 
 @contextmanager
@@ -26,8 +29,92 @@ def get_db():
         conn.close()
 
 
+SCHEMA_VERSION = 9
+
+
+def _db_version():
+    """读取现有数据库的 schema 版本；文件不存在或损坏时返回 None"""
+    if not os.path.exists(DB_PATH):
+        return None
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            return conn.execute("PRAGMA user_version").fetchone()[0]
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+
+
+def _backup_before_migration(version):
+    """升级前用 SQLite 备份 API 生成完整快照"""
+    try:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = os.path.join(BACKUP_DIR, f"pre-migrate-v{version}-{stamp}.db")
+        src = sqlite3.connect(DB_PATH)
+        try:
+            dst = sqlite3.connect(target)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        return target
+    except Exception as e:
+        logging.getLogger("lingualearn").warning("升级前备份失败: %s", e)
+        return None
+
+
+def _restore_backup(backup_path):
+    """迁移失败时用备份覆盖数据库"""
+    try:
+        for suffix in ("", "-wal", "-shm"):
+            path = DB_PATH + suffix
+            if os.path.exists(path):
+                os.remove(path)
+        shutil.copy2(backup_path, DB_PATH)
+        return True
+    except Exception as e:
+        logging.getLogger("lingualearn").error("回滚数据库失败: %s", e)
+        return False
+
+
+def _prune_migration_backups(keep=10):
+    """只保留最近 10 份升级前备份"""
+    try:
+        files = sorted(glob.glob(os.path.join(BACKUP_DIR, "pre-migrate-*.db")))
+        for old in files[:-keep]:
+            os.remove(old)
+    except Exception:
+        pass
+
+
 def init_db():
-    """初始化数据库表"""
+    """初始化数据库；旧库升级前自动备份，失败时回滚"""
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    logger = logging.getLogger("lingualearn")
+
+    version = _db_version()
+    backup = None
+    if version is not None and version < SCHEMA_VERSION:
+        backup = _backup_before_migration(version)
+        if backup:
+            logger.info("数据库升级前已备份: %s", backup)
+
+    try:
+        _create_schema()
+    except Exception:
+        if backup and _restore_backup(backup):
+            logger.error("数据库升级失败，已回滚到备份: %s", backup)
+        raise
+    else:
+        _prune_migration_backups()
+
+
+def _create_schema():
+    """创建 / 升级数据库表结构"""
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     
     with get_db() as conn:
