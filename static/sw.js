@@ -1,13 +1,13 @@
 // LinguaLearn 多语言学习系统 Service Worker
 // 修改 static 下的 JS/CSS/图标后，需递增版本号以清理旧缓存
-const CACHE_NAME = 'lingualearn-v3';
+const CACHE_NAME = 'lingualearn-v4';
 const PRECACHE = [
   '/',
   '/static/manifest.json',
   '/static/icons/icon.svg',
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
-  '/static/vendor/tailwind.min.js',
+  '/static/css/tailwind.css',
   '/static/vendor/chart.umd.min.js',
   '/offline'
 ];
