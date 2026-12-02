@@ -1,5 +1,5 @@
 {
-  "version": "2.2.1",
+  "version": "2.2.2",
   "url": "https://github.com/3030451783/LinguaLearn/releases",
-  "notes": "LinguaLearn 2.2.1：仪表盘改为紧凑布局，打卡日历缩小为电脑日历尺寸；所有卡片支持点击放大查看（关闭按钮或 Esc 退出）。"
+  "notes": "LinguaLearn 2.2.2：新增例句补全功能，用本地 AI 为缺少例句的单词生成例句与中文翻译并缓存；背单词时自动补全，设置页可按当前语言批量补全并显示覆盖率。"
 }

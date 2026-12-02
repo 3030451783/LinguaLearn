@@ -146,7 +146,29 @@
             <button onclick="saveSettings()" class="btn-primary w-full">💾 保存设置</button>
         </div>
     </div>
-    
+
+    <!-- 例句补全 -->
+    <div class="card p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-gray-800">📝 例句补全</h3>
+            <span id="exampleCoverageBadge" class="badge bg-gray-100 text-gray-600">检测中…</span>
+        </div>
+        <p class="text-sm text-gray-500 mb-3">
+            例句由本地 AI 生成并缓存。学习时遇到的单词会自动补全，也可以在这里按当前语言批量补全。
+        </p>
+        <div class="h-2 rounded-full bg-gray-100 overflow-hidden mb-2">
+            <div id="exampleProgressBar" class="h-full bg-indigo-500 transition-all" style="width:0%"></div>
+        </div>
+        <p id="exampleCoverageText" class="text-xs text-gray-500 mb-3">加载中…</p>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" id="exampleBackfillBtn" onclick="startExampleBackfill()"
+                    class="btn-primary text-sm">开始补全</button>
+            <button type="button" id="exampleStopBtn" onclick="stopExampleBackfill()"
+                    class="btn-secondary text-sm hidden">停止</button>
+        </div>
+        <p id="exampleBackfillMsg" class="text-xs text-gray-500 mt-2"></p>
+    </div>
+
     <!-- 数据管理 -->
     <div class="card p-6">
         <h3 class="text-lg font-bold text-gray-800 mb-4">📦 数据备份与恢复</h3>
@@ -964,5 +986,69 @@ function checkUpdate() {
         }
     });
 })();
+// ==================== 例句补全 ====================
+let exampleBackfillRunning = false;
+
+function refreshExampleStatus() {
+    fetch('/api/examples/status')
+        .then(r => r.json())
+        .then(d => {
+            if (!d || !d.success) return;
+            const pct = d.percent || 0;
+            document.getElementById('exampleCoverageBadge').textContent = '覆盖 ' + pct + '%';
+            document.getElementById('exampleProgressBar').style.width = pct + '%';
+            document.getElementById('exampleCoverageText').textContent =
+                `已覆盖 ${d.covered} / ${d.total} 个单词，待补 ${d.remaining} 个`;
+        })
+        .catch(() => {});
+}
+
+function startExampleBackfill() {
+    if (exampleBackfillRunning) return;
+    exampleBackfillRunning = true;
+    document.getElementById('exampleBackfillBtn').classList.add('hidden');
+    document.getElementById('exampleStopBtn').classList.remove('hidden');
+    document.getElementById('exampleBackfillMsg').textContent = '正在生成…';
+    runExampleBatch();
+}
+
+function stopExampleBackfill() {
+    exampleBackfillRunning = false;
+    document.getElementById('exampleBackfillBtn').classList.remove('hidden');
+    document.getElementById('exampleStopBtn').classList.add('hidden');
+}
+
+async function runExampleBatch() {
+    if (!exampleBackfillRunning) return;
+    const msg = document.getElementById('exampleBackfillMsg');
+    try {
+        const res = await fetch('/api/examples/backfill', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({limit: 5})
+        });
+        const d = await res.json();
+        if (!d || !d.success) {
+            msg.textContent = (d && d.error) || '补全失败';
+            stopExampleBackfill();
+            return;
+        }
+        refreshExampleStatus();
+        msg.textContent = `本轮生成 ${d.processed} 个，剩余 ${d.remaining} 个`;
+        if (d.remaining > 0 && d.processed > 0) {
+            setTimeout(runExampleBatch, 300);
+        } else {
+            if (d.remaining > 0) {
+                msg.textContent = '未能继续生成，请检查 AI 设置是否可用';
+            }
+            stopExampleBackfill();
+        }
+    } catch (e) {
+        msg.textContent = '请求失败，已停止';
+        stopExampleBackfill();
+    }
+}
+
+refreshExampleStatus();
 </script>
 {% endblock %}

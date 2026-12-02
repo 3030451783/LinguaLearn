@@ -152,6 +152,51 @@ def api_word_definitions():
     return jsonify({"success": True, "definitions": definitions})
 
 
+@bp.route("/api/word/example")
+def api_word_example():
+    """获取单词例句（首次调用由 AI 生成并缓存）"""
+    try:
+        word_id = int(request.args.get("word_id"))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "word_id 无效"}), 400
+
+    from services.word_example import ensure_example
+
+    refresh = request.args.get("refresh") == "1"
+    example, example_cn = ensure_example(word_id, force=refresh)
+    return jsonify({
+        "success": True,
+        "word_id": word_id,
+        "example": example,
+        "example_cn": example_cn,
+    })
+
+
+@bp.route("/api/examples/status")
+def api_examples_status():
+    """例句覆盖率（按去重单词统计当前语言）"""
+    from services.word_example import example_coverage
+
+    return jsonify({"success": True, **example_coverage()})
+
+
+@bp.route("/api/examples/backfill", methods=["POST"])
+def api_examples_backfill():
+    """批量补全例句：每次处理少量单词，供设置页循环调用"""
+    from services.word_example import backfill_examples
+
+    data = request.json or {}
+    try:
+        limit = int(data.get("limit", 5))
+    except (TypeError, ValueError):
+        limit = 5
+    try:
+        result = backfill_examples(limit)
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+    return jsonify({"success": True, **result})
+
+
 @bp.route("/api/checkin")
 def api_checkin():
     """打卡日历：按月返回打卡日与打卡时间；不传年月默认当月"""

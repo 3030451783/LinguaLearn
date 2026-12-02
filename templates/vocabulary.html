@@ -1039,6 +1039,7 @@ function render() {
         exWrap.classList.add('hidden');
         setText('exampleText', '');
         setText('exampleCn', '');
+        fetchExampleForWord(w);
     }
 
     revealed = false;
@@ -1050,6 +1051,34 @@ function render() {
     // 预取当前单词、例句和下一个单词的发音
     const nextWord = (WORDS[idx + 1] || {}).word;
     prefetchTTS([w.word, w.example, nextWord]);
+}
+
+const exampleRequested = {};
+function fetchExampleForWord(word) {
+    if (!word || !word.id || exampleRequested[word.id]) return;
+    exampleRequested[word.id] = true;
+    fetch('/api/word/example?word_id=' + word.id)
+        .then(r => r.json())
+        .then(d => {
+            const ex = (d && d.example) || '';
+            if (!ex) return;
+            word.example = ex;
+            word.example_cn = (d && d.example_cn) || '';
+            const cur = WORDS[idx];
+            if (!cur || cur.id !== word.id) return;
+            const exWrap = document.getElementById('exampleWrap');
+            if (!exWrap) return;
+            exWrap.classList.remove('hidden');
+            setText('exampleText', ex);
+            const cn = document.getElementById('exampleCn');
+            if (word.example_cn) {
+                cn.textContent = word.example_cn;
+                cn.classList.remove('hidden');
+            } else {
+                cn.classList.add('hidden');
+            }
+        })
+        .catch(() => { exampleRequested[word.id] = false; });
 }
 
 function speakCurrent() {
