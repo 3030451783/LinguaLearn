@@ -5,7 +5,7 @@
 
 #define MyAppName "LinguaLearn"
 #ifndef MyAppVersion
-#define MyAppVersion "2.2.0"
+#define MyAppVersion "2.2.1"
 #endif
 #define MyAppPublisher "LinguaLearn"
 #define MyAppExeName "LinguaLearn.exe"

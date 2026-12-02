@@ -1,7 +1,28 @@
 {% extends "base.html" %}
 {% block title %}仪表盘{% endblock %}
 
+{% block extra_css %}
+<style>
+/* 仪表盘紧凑化：整体收窄，卡片内边距减小 */
+#dashboardContent { max-width: 1100px; margin: 0 auto; }
+#dashboardContent .card { position: relative; padding: 1rem; }
+#dashboardContent .stat-card { padding: 0.85rem 1rem; }
+/* 悬停时右上角显示「放大」提示 */
+#dashboardContent .zoom-hint {
+    position: absolute; top: .5rem; right: .5rem; z-index: 20;
+    opacity: 0; transition: opacity .2s;
+    background: rgba(255, 255, 255, .92); border: 1px solid #e5e7eb;
+    border-radius: .5rem; padding: .1rem .45rem;
+    font-size: .75rem; color: #6b7280; white-space: nowrap; pointer-events: none;
+}
+#dashboardContent .card:hover .zoom-hint { opacity: 1; }
+#dashboardContent .zoom-card { padding: 1.5rem !important; }
+#zoomOverlay.hidden { display: none; }
+</style>
+{% endblock %}
+
 {% block content %}
+<div id="dashboardContent">
 <!-- 页面标题 -->
 <div class="mb-6">
     <h2 class="text-3xl font-bold text-white drop-shadow-lg">📊 学习仪表盘</h2>
@@ -217,7 +238,7 @@
     <div class="card p-6 lg:col-span-2">
         <h3 class="text-lg font-bold text-gray-800 mb-2">📈 近30天学习趋势</h3>
         <p class="text-xs text-gray-500 mb-4">单词数按作答次数统计（新词 + 复习）；计划页的“今日复习”按去重单词统计。</p>
-        <canvas id="studyChart" height="120"></canvas>
+        <canvas id="studyChart" height="90"></canvas>
     </div>
 </div>
 
@@ -243,11 +264,11 @@
     </p>
 
     {% if forecast.total %}
-    <div class="flex items-end gap-2 h-44">
+    <div class="flex items-end gap-2 h-36">
         {% for day in forecast.days %}
         <div class="flex-1 flex flex-col items-center justify-end h-full min-w-0">
             <p class="text-xs font-semibold text-gray-700 mb-1">{{ day.total }}</p>
-            <div class="flex items-end justify-center gap-1 w-full h-28">
+            <div class="flex items-end justify-center gap-1 w-full h-24">
                 <div class="w-3.5 bg-indigo-500 rounded-t transition-all"
                      style="height: {{ day.word_pct }}%" title="单词 {{ day.words }}"></div>
                 <div class="w-3.5 bg-rose-400 rounded-t transition-all"
@@ -291,10 +312,10 @@
                 class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-sm hover:bg-gray-200 transition">下个月 ›</button>
     </div>
 
-    <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] text-gray-400 mb-1">
+    <div class="grid grid-cols-7 gap-1 text-center text-[11px] text-gray-400 mb-1 max-w-sm mx-auto">
         {% for w in checkin_month.weekdays %}<div>{{ w }}</div>{% endfor %}
     </div>
-    <div id="calGrid" class="grid grid-cols-7 gap-1.5"></div>
+    <div id="calGrid" class="grid grid-cols-7 gap-1 max-w-sm mx-auto"></div>
     <p id="calDetail" class="mt-4 text-sm text-gray-500 min-h-[24px]"></p>
 </div>
 
@@ -350,8 +371,20 @@
     <!-- 能力雷达图 -->
     <div class="card p-6">
         <h3 class="text-lg font-bold text-gray-800 mb-4">🎯 能力雷达图</h3>
-        <canvas id="radarChart" height="200"></canvas>
+        <canvas id="radarChart" height="150"></canvas>
     </div>
+</div>
+
+<!-- 卡片放大浮层 -->
+<div id="zoomOverlay" class="hidden fixed inset-0 z-50 bg-black/60 p-4 md:p-8 overflow-auto">
+    <div class="max-w-5xl mx-auto">
+        <div class="flex justify-end mb-2">
+            <button type="button" onclick="closeZoom()"
+                    class="px-3 py-1.5 rounded-lg bg-white text-gray-700 text-sm shadow hover:bg-gray-100 transition">关闭 ✕</button>
+        </div>
+        <div id="zoomBody"></div>
+    </div>
+</div>
 </div>
 {% endblock %}
 
@@ -361,7 +394,7 @@
 const chartData = {{ chart_data|safe }};
 const ctx = document.getElementById('studyChart').getContext('2d');
 
-new Chart(ctx, {
+const studyChartInstance = new Chart(ctx, {
     type: 'line',
     data: {
         labels: chartData.map(d => d.date),
@@ -399,7 +432,7 @@ new Chart(ctx, {
 
 // 能力雷达图
 const radarCtx = document.getElementById('radarChart').getContext('2d');
-new Chart(radarCtx, {
+const radarChartInstance = new Chart(radarCtx, {
     type: 'radar',
     data: {
         labels: ['词汇', '听力', '阅读', '写作', '语法', '口语'],
@@ -453,7 +486,7 @@ function renderCalendar(data) {
     data.weeks.forEach(week => {
         week.forEach(cell => {
             const el = document.createElement('div');
-            let cls = 'aspect-square rounded-lg flex flex-col items-center justify-center text-sm select-none transition';
+            let cls = 'h-10 rounded-lg flex flex-col items-center justify-center text-xs select-none transition';
             if (!cell) {
                 el.className = cls + ' text-gray-300';
                 grid.appendChild(el);
@@ -465,7 +498,7 @@ function renderCalendar(data) {
                     + (cell.minutes
                         ? `<span class="text-[9px] leading-none mt-0.5">${cell.minutes}分</span>`
                         : '');
-                el.addEventListener('click', () => showDayDetail(cell));
+                el.addEventListener('click', (ev) => { ev.stopPropagation(); showDayDetail(cell); });
             } else if (cell.is_future) {
                 cls += ' bg-gray-50 text-gray-300';
                 el.textContent = cell.day;
@@ -508,5 +541,64 @@ document.getElementById('calNext').addEventListener('click', () => {
 });
 
 renderCalendar(CHECKIN_INITIAL);
+
+// ==================== 卡片点击放大 ====================
+let zoomCard = null;
+let zoomPlaceholder = null;
+
+function resizeDashboardCharts() {
+    requestAnimationFrame(() => {
+        try { studyChartInstance.resize(); } catch (e) {}
+        try { radarChartInstance.resize(); } catch (e) {}
+    });
+}
+
+function openZoom(card) {
+    if (zoomCard) return;
+    zoomCard = card;
+    zoomPlaceholder = document.createElement('div');
+    zoomPlaceholder.style.display = 'none';
+    card.parentNode.insertBefore(zoomPlaceholder, card);
+    document.getElementById('zoomBody').appendChild(card);
+    card.classList.add('zoom-card');
+    document.getElementById('zoomOverlay').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    resizeDashboardCharts();
+}
+
+function closeZoom() {
+    if (!zoomCard) return;
+    const card = zoomCard;
+    zoomPlaceholder.parentNode.insertBefore(card, zoomPlaceholder);
+    zoomPlaceholder.remove();
+    card.classList.remove('zoom-card');
+    document.getElementById('zoomOverlay').classList.add('hidden');
+    document.body.style.overflow = '';
+    zoomCard = null;
+    zoomPlaceholder = null;
+    resizeDashboardCharts();
+}
+
+const zoomOverlayEl = document.getElementById('zoomOverlay');
+zoomOverlayEl.addEventListener('click', (e) => {
+    if (e.target === zoomOverlayEl) closeZoom();
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeZoom();
+});
+
+document.querySelectorAll('#dashboardContent .card').forEach(card => {
+    if (card.tagName === 'A' || card.closest('a')) return;
+    const hint = document.createElement('span');
+    hint.className = 'zoom-hint';
+    hint.textContent = '⤢ 放大';
+    card.appendChild(hint);
+    card.style.cursor = 'zoom-in';
+    card.addEventListener('click', (e) => {
+        if (e.target.closest('a, button, input, select, textarea, canvas, .zoom-hint')) return;
+        if (card.classList.contains('zoom-card')) return;
+        openZoom(card);
+    });
+});
 </script>
 {% endblock %}

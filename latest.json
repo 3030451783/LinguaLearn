@@ -1,5 +1,5 @@
 {
-  "version": "2.2.0",
+  "version": "2.2.1",
   "url": "https://github.com/3030451783/LinguaLearn/releases",
-  "notes": "LinguaLearn 2.2.0：仪表盘新增可视化打卡日历，按月查看签到记录、连续/累计/最长天数，并记录每天首次与最近学习时间；连续打卡改为跨级别统计。"
+  "notes": "LinguaLearn 2.2.1：仪表盘改为紧凑布局，打卡日历缩小为电脑日历尺寸；所有卡片支持点击放大查看（关闭按钮或 Esc 退出）。"
 }

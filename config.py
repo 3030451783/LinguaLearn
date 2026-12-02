@@ -9,7 +9,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # ==================== 应用标识 ====================
 APP_NAME = "LinguaLearn"
 APP_NAME_CN = "多语言学习系统"
-APP_VERSION = "2.2.0"
+APP_VERSION = "2.2.1"
 
 
 def _resource_dir():
