@@ -41,6 +41,9 @@ from config import (
     STORAGE_DIR,
 )
 from models.database import (
+    SCHEMA_VERSION,
+    get_checkin_month,
+    get_checkin_stats,
     get_current_level,
     get_due_review_words_for_quota,
     get_fsrs_stats,
@@ -283,7 +286,7 @@ def _auto_snapshot():
                 data[t] = [dict(r) for r in rows]
 
         payload = {
-            "app": "lingualearn", "version": 3, "schema_version": 9, "auto": True,
+            "app": "lingualearn", "version": 3, "schema_version": SCHEMA_VERSION, "auto": True,
             "exported_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "data": data,
         }
@@ -425,6 +428,8 @@ def dashboard():
         speaking_stats=get_speaking_stats(),
         listening_stats=get_listening_stats(),
         reading_stats=get_reading_stats(),
+        checkin_month=get_checkin_month(),
+        checkin_stats=get_checkin_stats(),
     )
 
 

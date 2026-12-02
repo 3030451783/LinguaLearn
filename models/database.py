@@ -76,6 +76,8 @@ from models.speaking import (  # noqa: F401
     update_dialogue_session,
 )
 from models.study import (  # noqa: F401
+    get_checkin_month,
+    get_checkin_stats,
     get_listening_stats,
     get_reading_stats,
     get_streak,

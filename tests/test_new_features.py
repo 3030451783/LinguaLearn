@@ -229,6 +229,48 @@ class RetentionTest(TempDBTest):
         self.assertNotIn(cet6_id, ids_after)
         self.assertNotIn(ielts_id, ids_after)
 
+    def test_log_study_records_checkin_time(self):
+        db.log_study(minutes=5, new_words=1)
+        with db.get_db() as conn:
+            row = conn.execute(
+                "SELECT first_at, last_at FROM study_logs"
+            ).fetchone()
+        self.assertIsNotNone(row["first_at"])
+        self.assertIsNotNone(row["last_at"])
+
+    def test_checkin_calendar_marks_today(self):
+        from datetime import date
+
+        db.log_study(minutes=7, new_words=2)
+        month = db.get_checkin_month()
+        today = date.today().strftime("%Y-%m-%d")
+        cells = [c for week in month["weeks"] for c in week
+                 if c and c["date"] == today]
+        self.assertEqual(len(cells), 1)
+        self.assertTrue(cells[0]["checked"])
+        self.assertEqual(cells[0]["minutes"], 7)
+        self.assertIsNotNone(cells[0]["first_at"])
+        self.assertEqual(month["checked_days"], 1)
+
+    def test_checkin_streak_counts_consecutive_days(self):
+        from datetime import timedelta
+
+        today = datetime.now().date()
+        with db.get_db() as conn:
+            for offset in (0, 1):
+                d = (today - timedelta(days=offset)).strftime("%Y-%m-%d")
+                conn.execute(
+                    "INSERT INTO study_logs "
+                    "(date, study_minutes, exam_level, first_at, last_at) "
+                    "VALUES (?, 5, 'cet6', ?, ?)",
+                    (d, d + " 09:00:00", d + " 20:00:00"),
+                )
+        stats = db.get_checkin_stats()
+        self.assertEqual(stats["current_streak"], 2)
+        self.assertEqual(stats["longest_streak"], 2)
+        self.assertEqual(stats["total_days"], 2)
+        self.assertEqual(db.get_streak(), 2)
+
 
 class AIFeedbackTest(TempDBTest):
     def test_feedback_and_favorite_roundtrip(self):

@@ -269,6 +269,35 @@
     {% endif %}
 </div>
 
+<!-- 打卡日历 -->
+<div class="card p-6 mb-8">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+            <h3 class="text-lg font-bold text-gray-800">🗓️ 打卡日历</h3>
+            <p class="text-sm text-gray-500 mt-1">记录每天的学习打卡，点击橙色日期查看当天打卡时间</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-full bg-orange-50 text-orange-600">连续 {{ checkin_stats.current_streak }} 天</span>
+            <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600">累计 {{ checkin_stats.total_days }} 天</span>
+            <span class="px-2.5 py-1 rounded-full bg-gray-100 text-gray-600">最长 {{ checkin_stats.longest_streak }} 天</span>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-between mb-3">
+        <button type="button" id="calPrev"
+                class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-sm hover:bg-gray-200 transition">‹ 上个月</button>
+        <p id="calLabel" class="text-base font-semibold text-gray-800">{{ checkin_month.label }}</p>
+        <button type="button" id="calNext"
+                class="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-600 text-sm hover:bg-gray-200 transition">下个月 ›</button>
+    </div>
+
+    <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] text-gray-400 mb-1">
+        {% for w in checkin_month.weekdays %}<div>{{ w }}</div>{% endfor %}
+    </div>
+    <div id="calGrid" class="grid grid-cols-7 gap-1.5"></div>
+    <p id="calDetail" class="mt-4 text-sm text-gray-500 min-h-[24px]"></p>
+</div>
+
 <!-- 词汇掌握程度 + 能力雷达 -->
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <!-- 掌握进度 -->
@@ -394,5 +423,90 @@ new Chart(radarCtx, {
         scales: { r: { beginAtZero: true, max: 100 } }
     }
 });
+
+// 打卡日历
+const CHECKIN_INITIAL = {{ checkin_month|tojson }};
+let calYear = CHECKIN_INITIAL.year;
+let calMonth = CHECKIN_INITIAL.month;
+
+function fmtCheckinTime(value) {
+    if (!value) return '未记录';
+    const s = String(value);
+    return s.length >= 16 ? s.slice(11, 16) : s;
+}
+
+function showDayDetail(cell) {
+    const parts = [`${cell.date} 已打卡`];
+    parts.push(`首次 ${fmtCheckinTime(cell.first_at)}`);
+    if (cell.last_at && cell.last_at !== cell.first_at) {
+        parts.push(`最近 ${fmtCheckinTime(cell.last_at)}`);
+    }
+    parts.push(`学习 ${cell.minutes} 分钟`);
+    parts.push(`新词 ${cell.new_words} · 复习 ${cell.review_words}`);
+    document.getElementById('calDetail').textContent = parts.join(' · ');
+}
+
+function renderCalendar(data) {
+    document.getElementById('calLabel').textContent = data.label;
+    const grid = document.getElementById('calGrid');
+    grid.innerHTML = '';
+    data.weeks.forEach(week => {
+        week.forEach(cell => {
+            const el = document.createElement('div');
+            let cls = 'aspect-square rounded-lg flex flex-col items-center justify-center text-sm select-none transition';
+            if (!cell) {
+                el.className = cls + ' text-gray-300';
+                grid.appendChild(el);
+                return;
+            }
+            if (cell.checked) {
+                cls += ' bg-orange-100 text-orange-700 ring-1 ring-orange-200 cursor-pointer';
+                el.innerHTML = `<span class="font-semibold">${cell.day}</span>`
+                    + (cell.minutes
+                        ? `<span class="text-[9px] leading-none mt-0.5">${cell.minutes}分</span>`
+                        : '');
+                el.addEventListener('click', () => showDayDetail(cell));
+            } else if (cell.is_future) {
+                cls += ' bg-gray-50 text-gray-300';
+                el.textContent = cell.day;
+            } else {
+                cls += ' bg-gray-50 text-gray-500';
+                el.textContent = cell.day;
+            }
+            if (cell.is_today) cls += ' ring-2 ring-indigo-400';
+            el.className = cls;
+            grid.appendChild(el);
+        });
+    });
+    document.getElementById('calDetail').textContent =
+        `本月打卡 ${data.checked_days} 天 · 学习 ${data.total_minutes} 分钟`;
+}
+
+function loadCheckinMonth(year, month) {
+    fetch(`/api/checkin?year=${year}&month=${month}`)
+        .then(res => res.json())
+        .then(data => {
+            if (!data || !data.month) return;
+            calYear = data.month.year;
+            calMonth = data.month.month;
+            renderCalendar(data.month);
+        })
+        .catch(() => {});
+}
+
+document.getElementById('calPrev').addEventListener('click', () => {
+    let y = calYear;
+    let m = calMonth - 1;
+    if (m < 1) { m = 12; y -= 1; }
+    loadCheckinMonth(y, m);
+});
+document.getElementById('calNext').addEventListener('click', () => {
+    let y = calYear;
+    let m = calMonth + 1;
+    if (m > 12) { m = 1; y += 1; }
+    loadCheckinMonth(y, m);
+});
+
+renderCalendar(CHECKIN_INITIAL);
 </script>
 {% endblock %}

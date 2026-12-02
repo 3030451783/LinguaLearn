@@ -26,7 +26,7 @@ def get_db():
         conn.close()
 
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 def _db_version():
@@ -388,6 +388,10 @@ def _create_schema():
         ensure_column("ai_content", "feedback", "feedback INTEGER DEFAULT 0")
         ensure_column("ai_content", "favorite", "favorite INTEGER DEFAULT 0")
 
+        # ---- 打卡日历：记录当天首次 / 最近一次学习时间 ----
+        ensure_column("study_logs", "first_at", "first_at TEXT")
+        ensure_column("study_logs", "last_at", "last_at TEXT")
+
         # ---- 复习日志：区分首次接触，保持率统计排除首次学习 ----
         ensure_column("review_logs", "is_first", "is_first INTEGER DEFAULT 0")
         # ---- 复习来源：vocab=背单词，exam=试卷作答 ----
@@ -483,6 +487,10 @@ def _create_schema():
                   AND COALESCE(source, 'vocab')='vocab'
             """)
             conn.execute("PRAGMA user_version = 9")
+
+        if version < 10:
+            # v10：学习日志新增 first_at / last_at，供打卡日历展示当天打卡时间
+            conn.execute("PRAGMA user_version = 10")
 
         # 插入默认设置（级别按语言分别保存）
         c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('language', 'en')")

@@ -103,11 +103,11 @@ def get_weekly_report(days=7):
             WHERE w.exam_level=? AND uw.status='mastered'
         """, (exam_level,)).fetchone()["c"]
 
-        # 连续打卡
+        # 连续打卡：跨级别统计，与仪表盘打卡日历保持一致
         streak_rows = conn.execute("""
-            SELECT date FROM study_logs
-            WHERE exam_level=? AND study_minutes > 0 ORDER BY date DESC
-        """, (exam_level,)).fetchall()
+            SELECT DISTINCT date FROM study_logs
+            WHERE study_minutes > 0 ORDER BY date DESC
+        """).fetchall()
         streak = 0
         check = datetime.now().date()
         for r in streak_rows:

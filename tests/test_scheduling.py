@@ -54,7 +54,7 @@ class SchedulingTest(unittest.TestCase):
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(user_words)")}
             log_cols = {r["name"] for r in conn.execute("PRAGMA table_info(review_logs)")}
-        self.assertEqual(version, 9)
+        self.assertEqual(version, 10)
         self.assertIn("next_review_at", cols)
         self.assertIn("learning_step", cols)
         self.assertIn("source", log_cols)
@@ -578,12 +578,17 @@ class MigrationTest(unittest.TestCase):
                 log_cols = {
                     r["name"] for r in conn.execute("PRAGMA table_info(review_logs)")
                 }
+                study_cols = {
+                    r["name"] for r in conn.execute("PRAGMA table_info(study_logs)")
+                }
                 version = conn.execute("PRAGMA user_version").fetchone()[0]
             self.assertIn("next_review_at", cols)
             self.assertIn("learning_step", cols)
             self.assertIn("source", log_cols)
             self.assertIn("learning_step", log_cols)
-            self.assertEqual(version, 9)
+            self.assertIn("first_at", study_cols)
+            self.assertIn("last_at", study_cols)
+            self.assertEqual(version, 10)
         finally:
             core.DB_PATH = old_path
             core.BACKUP_DIR = old_backup
@@ -633,7 +638,7 @@ class MigrationTest(unittest.TestCase):
                     "SELECT id FROM user_words WHERE word_id=?", (paused_id,)
                 ).fetchone())
                 self.assertEqual(
-                    conn.execute("PRAGMA user_version").fetchone()[0], 9
+                    conn.execute("PRAGMA user_version").fetchone()[0], 10
                 )
         finally:
             core.DB_PATH = old_path
@@ -677,7 +682,7 @@ class MigrationTest(unittest.TestCase):
                 version = conn.execute("PRAGMA user_version").fetchone()[0]
             self.assertEqual(short, 1)   # 当天短间隔按学习步处理
             self.assertEqual(long, 0)    # 多天间隔仍是 FSRS
-            self.assertEqual(version, 9)
+            self.assertEqual(version, 10)
         finally:
             core.DB_PATH = old_path
             core.BACKUP_DIR = old_backup

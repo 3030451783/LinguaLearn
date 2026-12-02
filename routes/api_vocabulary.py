@@ -8,6 +8,8 @@ from flask import Blueprint, jsonify, request
 from config import LANGUAGES
 from models.database import (
     count_custom_words,
+    get_checkin_month,
+    get_checkin_stats,
     get_current_level,
     get_due_review_cards,
     get_language,
@@ -148,6 +150,16 @@ def api_word_definitions():
 
     definitions = {str(wid): ensure_definition(wid) for wid in ids}
     return jsonify({"success": True, "definitions": definitions})
+
+
+@bp.route("/api/checkin")
+def api_checkin():
+    """打卡日历：按月返回打卡日与打卡时间；不传年月默认当月"""
+    return jsonify({
+        "success": True,
+        "month": get_checkin_month(request.args.get("year"), request.args.get("month")),
+        "stats": get_checkin_stats(),
+    })
 
 
 @bp.route("/api/daily_plan", methods=["POST"])
