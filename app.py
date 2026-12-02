@@ -887,6 +887,72 @@ def _wait_ready(port, timeout=15.0):
     return False
 
 
+_SINGLE_INSTANCE_MUTEX = None
+
+
+def _acquire_single_instance():
+    """获取单实例锁：成功返回 True，已有实例在运行返回 False"""
+    global _SINGLE_INSTANCE_MUTEX
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            kernel32.CreateMutexW.restype = ctypes.c_void_p
+            kernel32.CreateMutexW.argtypes = [
+                ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p
+            ]
+            handle = kernel32.CreateMutexW(
+                None, False, "LinguaLearn_SingleInstance_Mutex"
+            )
+            if not handle:
+                return True
+            # ERROR_ALREADY_EXISTS = 183
+            if kernel32.GetLastError() == 183:
+                kernel32.CloseHandle(handle)
+                return False
+            _SINGLE_INSTANCE_MUTEX = handle
+            return True
+        except Exception:
+            return True
+
+    try:
+        import fcntl
+
+        handle = open(os.path.join(STORAGE_DIR, "app.lock"), "a+")
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            return False
+        _SINGLE_INSTANCE_MUTEX = handle
+        return True
+    except Exception:
+        return True
+
+
+def _focus_existing_window():
+    """把已在运行的 LinguaLearn 桌面窗口切到前台"""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        user32.FindWindowW.restype = ctypes.c_void_p
+        user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+        hwnd = user32.FindWindowW(None, f"{APP_NAME_CN} {APP_NAME}")
+        if not hwnd:
+            return False
+        user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
 def main():
     # 无控制台模式（windowed 打包）下 stdout/stderr 为 None，避免 print 报错
     for name in ("stdout", "stderr"):
@@ -912,15 +978,19 @@ def main():
         or os.environ.get("ENGLISH_STUDY_NO_BROWSER") == "1"
     )
 
-    # 单实例：端口区间内已有实例则只打开窗口，避免端口冲突后闪退
+    # 单实例：已有实例则把它的窗口切到前台并退出，避免重复打开多个界面
+    if not _acquire_single_instance():
+        if _focus_existing_window():
+            print(f"{APP_NAME} 已在运行，已切换到现有窗口")
+        else:
+            print(f"{APP_NAME} 已在运行（未找到窗口，可能仍在启动）")
+        return
+
+    # 兜底：旧版本实例（未加锁）已占用端口时，同样只切窗口、不再新开
     running_port = _find_running_instance(base_port)
     if running_port:
         print(f"{APP_NAME} 已在运行: http://127.0.0.1:{running_port}")
-        if headless:
-            return
-        if not _open_window(running_port):
-            import webbrowser
-            webbrowser.open(f"http://127.0.0.1:{running_port}")
+        _focus_existing_window()
         return
 
     # 端口被其他程序占用时自动顺延，避免后台线程 OSError 后浏览器白页

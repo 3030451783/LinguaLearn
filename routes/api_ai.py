@@ -6,6 +6,8 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request
 
 from models.database import (
+    delete_ai_content,
+    delete_all_ai_content,
     get_ai_content,
     get_ai_content_stats,
     get_cached_coach_report,
@@ -277,6 +279,26 @@ def api_ai_content_detail(content_id):
     payload["feedback"] = row.get("feedback") or 0
     payload["favorite"] = row.get("favorite") or 0
     return jsonify(payload)
+
+
+@bp.route("/api/ai/content/<int:content_id>", methods=["DELETE"])
+def api_ai_content_delete(content_id):
+    """删除一条 AI 生成内容"""
+    if delete_ai_content(content_id):
+        return jsonify({"success": True, "id": content_id})
+    return jsonify({"success": False, "error": "内容不存在"}), 404
+
+
+@bp.route("/api/ai/content", methods=["DELETE"])
+def api_ai_content_clear():
+    """清空当前语言 / 级别下某类 AI 生成内容"""
+    kind = request.args.get("kind", "reading")
+    if kind not in ("reading", "listening"):
+        return jsonify({"success": False, "error": "kind 无效"}), 400
+    language = get_language()
+    exam_level = get_current_level(language)
+    removed = delete_all_ai_content(kind, language, exam_level)
+    return jsonify({"success": True, "removed": removed})
 
 
 @bp.route("/api/report/ai_coach")

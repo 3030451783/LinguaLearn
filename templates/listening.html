@@ -218,7 +218,8 @@ function loadAIContentStats() {
             const rec = s.recommendation
                 ? ` · 建议${s.recommendation.mode === 'harder' ? '提高' : '降低'}难度`
                 : '';
-            el.textContent = `AI 内容：已生成 ${s.generated} 段 · 已练 ${s.practiced} 次 · 平均正确率 ${s.accuracy}%${rec}`;
+            el.innerHTML = `AI 内容：已生成 ${s.generated} 段 · 已练 ${s.practiced} 次 · 平均正确率 ${s.accuracy}%${rec} `
+                + `<button type="button" onclick="clearAiContent('listening')" class="text-red-500 hover:underline ml-1">清空</button>`;
         })
         .catch(() => {});
 }
@@ -255,6 +256,38 @@ function generateAIContent() {
             btn.disabled = false;
             btn.textContent = '✨ AI 生成一段（当前等级）';
         });
+}
+
+function deleteAiContent(id) {
+    if (!confirm('确定删除这段 AI 生成的听力材料？')) return;
+    fetch('/api/ai/content/' + encodeURIComponent(String(id).slice(3)), { method: 'DELETE' })
+        .then(r => r.json())
+        .then(d => {
+            if (!d || !d.success) throw new Error((d && d.error) || '删除失败');
+            if (current && current.id === id) {
+                try { player.pause(); } catch (e) {}
+                current = null;
+                document.getElementById('listenArea').classList.add('hidden');
+                document.getElementById('listenEmpty').classList.remove('hidden');
+            }
+            return loadMaterials().then(loadAIContentStats);
+        })
+        .catch(err => alert(err.message || '删除失败'));
+}
+
+function clearAiContent(kind) {
+    if (!confirm('确定清空当前等级下所有 AI 生成的听力材料？')) return;
+    fetch('/api/ai/content?kind=' + encodeURIComponent(kind), { method: 'DELETE' })
+        .then(r => r.json())
+        .then(d => {
+            if (!d || !d.success) throw new Error((d && d.error) || '清空失败');
+            try { player.pause(); } catch (e) {}
+            current = null;
+            document.getElementById('listenArea').classList.add('hidden');
+            document.getElementById('listenEmpty').classList.remove('hidden');
+            return loadMaterials().then(loadAIContentStats);
+        })
+        .catch(err => alert(err.message || '清空失败'));
 }
 
 function renderMaterialFilters() {
@@ -295,9 +328,14 @@ function renderMaterialList() {
                 <p class="font-medium text-sm text-gray-800">
                     ${m.favorite ? '<span class="text-yellow-500">⭐</span> ' : ''}${escapeHtml(m.title)}
                 </p>
-                <span class="badge ${m.ai ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'} flex-shrink-0">
-                    ${m.ai ? 'AI' : escapeHtml(m.level)}
-                </span>
+                <div class="flex items-center gap-1 flex-shrink-0">
+                    <span class="badge ${m.ai ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'}">
+                        ${m.ai ? 'AI' : escapeHtml(m.level)}
+                    </span>
+                    ${m.ai ? `<button type="button" title="删除"
+                        onclick="event.stopPropagation(); deleteAiContent('${m.id}')"
+                        class="text-gray-400 hover:text-red-500 text-sm px-0.5">🗑</button>` : ''}
+                </div>
             </div>
             <p class="text-xs text-gray-500 mt-1">${escapeHtml(m.topic)} · ${m.sentence_count} 句 · ${escapeHtml(m.accent || '')}${m.practice_count ? ' · 已练 ' + m.practice_count + ' 次' : ''}</p>
         </div>`).join('');

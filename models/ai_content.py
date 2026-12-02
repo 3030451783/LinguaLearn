@@ -54,6 +54,29 @@ def get_ai_content(content_id):
         return dict(row) if row else None
 
 
+def delete_ai_content(content_id):
+    """删除一条 AI 生成内容，返回是否删除成功"""
+    try:
+        content_id = int(content_id)
+    except (TypeError, ValueError):
+        return False
+    with get_db() as conn:
+        cur = conn.execute("DELETE FROM ai_content WHERE id=?", (content_id,))
+        return cur.rowcount > 0
+
+
+def delete_all_ai_content(kind, language, exam_level):
+    """清空当前语言 / 级别下某类 AI 生成内容，返回删除数量"""
+    if kind not in ("reading", "listening"):
+        return 0
+    with get_db() as conn:
+        cur = conn.execute(
+            "DELETE FROM ai_content WHERE kind=? AND language=? AND exam_level=?",
+            (kind, language, exam_level),
+        )
+        return cur.rowcount
+
+
 def set_ai_content_feedback(content_id, feedback=None, favorite=None):
     """更新 AI 内容反馈 / 收藏，返回更新后的状态"""
     updates, params = [], []

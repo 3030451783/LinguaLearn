@@ -293,6 +293,34 @@ class AIUsageTest(unittest.TestCase):
         self.assertEqual(item["accuracy"], 66.7)
 
 
+    def test_delete_ai_content_and_clear(self):
+        rid = db.save_ai_content(
+            "reading", "en", "cet6",
+            {"title": "R", "content": "x", "questions": []},
+        )
+        lid = db.save_ai_content(
+            "listening", "en", "cet6",
+            {"title": "L", "sentences": [], "questions": []},
+        )
+        self.assertTrue(db.delete_ai_content(rid))
+        self.assertFalse(db.delete_ai_content(rid))
+        self.assertIsNotNone(db.get_ai_content(lid))
+        self.assertEqual(db.delete_all_ai_content("listening", "en", "cet6"), 1)
+        self.assertIsNone(db.get_ai_content(lid))
+
+    def test_delete_ai_content_api(self):
+        from app import app as flask_app
+
+        cid = db.save_ai_content(
+            "reading", "en", "cet6",
+            {"title": "R", "content": "x", "questions": []},
+        )
+        client = flask_app.test_client()
+        resp = client.delete(f"/api/ai/content/{cid}").get_json()
+        self.assertTrue(resp["success"])
+        self.assertEqual(client.delete(f"/api/ai/content/{cid}").status_code, 404)
+
+
 class CacheTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

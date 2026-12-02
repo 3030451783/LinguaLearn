@@ -5,6 +5,8 @@
 """
 from models.ai_content import (  # noqa: F401
     _ai_usage_map,
+    delete_ai_content,
+    delete_all_ai_content,
     get_ai_content,
     get_ai_content_stats,
     get_cached_coach_report,
